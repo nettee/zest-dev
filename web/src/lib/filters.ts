@@ -61,7 +61,13 @@ export function matchesSearch(
     project.name,
     ...(project.repos || []),
     ...(task
-      ? [task.slug, task.title, ...(task.milestones || []).map(m => m.name)]
+      ? [
+          task.slug,
+          task.title,
+          ...(task.milestones || []).map(m => m.name),
+          ...(task.humanInTheLoop?.decisions || []),
+          ...(task.humanInTheLoop?.actions || [])
+        ]
       : [])
   ]
     .join(' ')

@@ -60,7 +60,8 @@ milestones:
 
 - `progress`: integer `0`–`100` representing overall completion.
 - `milestones`: ordered list of `{ name, done }` entries.
-- Update frontmatter whenever completion or milestones change.
+- `human_in_the_loop` *(optional)*: mapping with optional `decisions` (待拍板/待决策) and `actions` (待人工处理) lists, each entry a concise Markdown string. Remove entries once resolved.
+- Update frontmatter whenever completion, milestones, or human-in-the-loop items change.
 
 Keep the body short and scannable:
 

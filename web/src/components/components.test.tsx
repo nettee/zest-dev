@@ -2,9 +2,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ArchiveIconButton } from './ArchiveButton';
+import { HumanInTheLoopCard } from './HumanInTheLoopCard';
 import { MarkdownView } from './MarkdownView';
 import { MilestoneList } from './MilestoneList';
 import { ProgressBar } from './ProgressBar';
+import { ProgressMilestonesCard } from './ProgressMilestonesCard';
 import { ThemeToggle } from './ThemeToggle';
 import { WarningsBanner } from './WarningsBanner';
 
@@ -142,5 +144,91 @@ describe('MarkdownView', () => {
     const unsafeLink = screen.getByRole('link', { name: 'Bad' });
     expect(unsafeLink).toHaveAttribute('href', '#');
     expect(unsafeLink).not.toHaveAttribute('target');
+  });
+});
+
+describe('ProgressMilestonesCard', () => {
+  it('collapses by default and expands to show milestones and checklist count', async () => {
+    const user = userEvent.setup();
+    render(
+      <ProgressMilestonesCard
+        progress={71}
+        milestones={[
+          { name: 'Phase 1', done: true },
+          { name: 'Phase 2', done: false }
+        ]}
+        checklist={{ done: 3, total: 4 }}
+      />
+    );
+
+    expect(screen.getByText('71%')).toBeInTheDocument();
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '71');
+    expect(screen.queryByText('Phase 1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Checklist 3/4')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /71%/i }));
+    expect(await screen.findByText('Phase 1')).toBeInTheDocument();
+    expect(screen.getByText('Phase 2')).toBeInTheDocument();
+    expect(screen.getByText('Checklist 3/4')).toBeInTheDocument();
+  });
+
+  it('handles null progress and empty milestones', () => {
+    render(
+      <ProgressMilestonesCard
+        progress={null}
+        milestones={[]}
+        checklist={{ done: 0, total: 0 }}
+      />
+    );
+
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByText('No milestones')).toBeInTheDocument();
+  });
+});
+
+describe('HumanInTheLoopCard', () => {
+  it('renders calm empty state when there are no decisions or actions', () => {
+    render(<HumanInTheLoopCard humanInTheLoop={{ decisions: [], actions: [] }} />);
+    expect(screen.getByText('No pending decisions or actions')).toBeInTheDocument();
+    expect(screen.queryByText('Needs Decision')).not.toBeInTheDocument();
+    expect(screen.queryByText('Needs Action')).not.toBeInTheDocument();
+  });
+
+  it('renders decisions and actions with markdown content and count badges', () => {
+    render(
+      <HumanInTheLoopCard
+        humanInTheLoop={{
+          decisions: ['Approve [PR #2094](https://example.com/pr/2094) for `prod`.'],
+          actions: ['Rotate `ORBIT_BUILD_TOKEN` in Forgejo settings.']
+        }}
+      />
+    );
+
+    expect(screen.getByText('1 Decision')).toBeInTheDocument();
+    expect(screen.getByText('1 Action')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Needs Action' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'PR #2094' })).toHaveAttribute(
+      'href',
+      'https://example.com/pr/2094'
+    );
+    expect(screen.getByText('prod')).toBeInTheDocument();
+    expect(screen.getByText('ORBIT_BUILD_TOKEN')).toBeInTheDocument();
+  });
+
+  it('renders only the non-empty section', () => {
+    render(
+      <HumanInTheLoopCard
+        humanInTheLoop={{
+          decisions: ['Pick rollout window.'],
+          actions: []
+        }}
+      />
+    );
+
+    expect(screen.getByText('1 Decision')).toBeInTheDocument();
+    expect(screen.queryByText('Needs Action')).not.toBeInTheDocument();
+    expect(screen.getByText('Pick rollout window.')).toBeInTheDocument();
   });
 });

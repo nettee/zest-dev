@@ -583,3 +583,108 @@ def test_archive_cli_new_container_and_symlink_guard(cli, tmp_path):
         body = {"type": "task", "project": "solo", "task": "first"}
         assert _request(base, "/api/archive", body, status=400)["code"] == "INVALID_INPUT"
         assert task.is_dir() and not (outside / "first").exists()
+
+
+def test_dashboard_human_in_the_loop_frontmatter(cli, tmp_path):
+    ws = tmp_path / "hitl-ws"
+    proj = ws / "proj-hitl"
+    _write_file(proj / "AGENTS.md", "# HITL Project\n")
+
+    # Task with concise Markdown paragraph entries for decisions & actions
+    t_full = proj / "tasks" / "full-hitl"
+    _write_file(t_full / "req.md", "# Full HITL\n")
+    _write_file(t_full / "plan.md", "# Full HITL\n")
+    _write_file(
+        t_full / "progress.md",
+        """---
+progress: 60
+milestones:
+  - name: Build
+    done: true
+  - name: Ship
+    done: false
+human_in_the_loop:
+  decisions:
+    - 确认合并 [core/amr#2094](https://example.com/pr/2094) 并进入 Phase 5 清理。
+    - "旧 5 个 `amr-prod-*` App 是软归档观察 14 天还是立即永久删除。"
+  actions:
+    - "在 Forgejo 设置中移除 `core/amr` 13 项遗留 Variables / Secrets。"
+    - 复核 [ORBIT-26](https://example.com/browse/ORBIT-26) 发布单基线状态。
+---
+
+# Full HITL — 实施进度
+""",
+    )
+
+    # Task without human_in_the_loop -> empty lists, zero warnings
+    t_empty = proj / "tasks" / "no-hitl"
+    _write_file(t_empty / "req.md", "# No HITL\n")
+    _write_file(t_empty / "plan.md", "# No HITL\n")
+    _write_file(
+        t_empty / "progress.md",
+        "---\nprogress: 100\nmilestones:\n  - name: Done\n    done: true\n---\n# No HITL\n",
+    )
+
+    # Task with invalid human_in_the_loop shape -> warnings emitted cleanly
+    t_bad_map = proj / "tasks" / "bad-map"
+    _write_file(t_bad_map / "req.md", "# Bad Map\n")
+    _write_file(t_bad_map / "plan.md", "# Bad Map\n")
+    _write_file(
+        t_bad_map / "progress.md",
+        "---\nprogress: 10\nhuman_in_the_loop: not-a-mapping\n---\n# Bad Map\n",
+    )
+
+    # Task with invalid list entries -> valid string entries kept, warnings emitted
+    t_bad_list = proj / "tasks" / "bad-list"
+    _write_file(t_bad_list / "req.md", "# Bad List\n")
+    _write_file(t_bad_list / "plan.md", "# Bad List\n")
+    _write_file(
+        t_bad_list / "progress.md",
+        """---
+progress: 20
+human_in_the_loop:
+  decisions: not-a-list
+  actions:
+    - Valid markdown action
+    - 123
+    - title: Object no longer accepted
+---
+# Bad List
+""",
+    )
+
+    data = json.loads(cli.ok("dashboard", str(ws), "--json"))
+    tasks = {t["slug"]: t for t in data["projects"][0]["tasks"]}
+
+    full = tasks["full-hitl"]
+    assert full["warnings"] == []
+    assert full["humanInTheLoop"] == {
+        "decisions": [
+            "确认合并 [core/amr#2094](https://example.com/pr/2094) 并进入 Phase 5 清理。",
+            "旧 5 个 `amr-prod-*` App 是软归档观察 14 天还是立即永久删除。",
+        ],
+        "actions": [
+            "在 Forgejo 设置中移除 `core/amr` 13 项遗留 Variables / Secrets。",
+            "复核 [ORBIT-26](https://example.com/browse/ORBIT-26) 发布单基线状态。",
+        ],
+    }
+
+    empty = tasks["no-hitl"]
+    assert empty["warnings"] == []
+    assert empty["humanInTheLoop"] == {"decisions": [], "actions": []}
+
+    bad_map = tasks["bad-map"]
+    assert bad_map["humanInTheLoop"] == {"decisions": [], "actions": []}
+    assert 'Frontmatter "human_in_the_loop" must be a mapping' in bad_map["warnings"]
+
+    bad_list = tasks["bad-list"]
+    assert bad_list["humanInTheLoop"] == {
+        "decisions": [],
+        "actions": ["Valid markdown action"],
+    }
+    assert 'Frontmatter "human_in_the_loop.decisions" must be a list' in bad_list["warnings"]
+    assert "Some human_in_the_loop.actions entries are invalid" in bad_list["warnings"]
+
+    with _dashboard_server(cli, ws) as base:
+        detail = _request(base, "/api/task?project=proj-hitl&task=full-hitl&archived=0")
+        assert detail["task"]["humanInTheLoop"] == full["humanInTheLoop"]

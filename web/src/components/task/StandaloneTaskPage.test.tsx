@@ -28,6 +28,7 @@ function makeTaskDetail(archived = false): TaskDetailResponse {
         { name: 'Lint setup', done: true },
         { name: 'Unit tests', done: false }
       ],
+      humanInTheLoop: { decisions: [], actions: [] },
       checklist: { done: 3, total: 4 },
       warnings: [],
       updatedAt: '2026-12-20T09:30:00.000Z'
@@ -131,9 +132,15 @@ describe('StandaloneTaskPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Implement CI' })).toBeInTheDocument();
     expect(screen.getByText('75%')).toBeInTheDocument();
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
-    expect(screen.getByText('Checklist 3/4')).toBeInTheDocument();
+    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(screen.getByText('No pending decisions or actions')).toBeInTheDocument();
+    expect(screen.queryByText('Checklist 3/4')).not.toBeInTheDocument();
     expect(document.title).toBe('Implement CI — alpha · Zest Dev');
+
+    await user.click(screen.getByRole('button', { name: /75%/i }));
+    expect(await screen.findByText('Checklist 3/4')).toBeInTheDocument();
+    expect(screen.getByText('Lint setup')).toBeInTheDocument();
+    expect(screen.getByText('Unit tests')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Documents/i }));
     expect(await screen.findByText('Progress Body')).toBeInTheDocument();

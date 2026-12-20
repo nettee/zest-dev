@@ -13,9 +13,9 @@ import type {
   TaskDetailResponse
 } from '../../types/dashboard';
 import { ArchiveIconButton } from '../ArchiveButton';
+import { HumanInTheLoopCard } from '../HumanInTheLoopCard';
 import { MarkdownView } from '../MarkdownView';
-import { MilestoneList } from '../MilestoneList';
-import { ProgressBar } from '../ProgressBar';
+import { ProgressMilestonesCard } from '../ProgressMilestonesCard';
 import { WarningsBanner } from '../WarningsBanner';
 
 export type DrawerState =
@@ -99,49 +99,28 @@ export function DetailDrawer({
 
   const renderTaskBody = (detail: TaskDetailResponse) => {
     const { task, documents, artifacts } = detail;
-    const msDone = task.milestones.filter(m => m.done).length;
-    const msTotal = task.milestones.length;
+    const taskKey = `${detail.project.slug}:${detail.project.archived ? 1 : 0}:${task.slug}:${task.archived ? 1 : 0}`;
     const availableTabs = DOC_KEYS.filter(key => documents[key] !== null);
     const resolvedTab: DocumentTabKey = availableTabs.includes(activeDocTab)
       ? activeDocTab
       : (availableTabs[0] ?? 'progress');
 
     return (
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <WarningsBanner warnings={task.warnings} />
 
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="rounded-lg border border-kumo-hairline bg-kumo-recessed/75 p-3">
-            <span className="block text-[11px] font-medium text-kumo-subtle">Progress</span>
-            <strong className="mt-0.5 block text-lg font-bold text-kumo-strong tabular-nums sm:text-xl">
-              {task.progress !== null ? `${task.progress}%` : '—'}
-            </strong>
-            <div className="mt-1.5">
-              <ProgressBar value={task.progress} size="xs" />
-            </div>
-          </div>
+        <ProgressMilestonesCard
+          key={taskKey}
+          progress={task.progress}
+          milestones={task.milestones}
+          checklist={task.checklist}
+        />
 
-          <div className="rounded-lg border border-kumo-hairline bg-kumo-recessed/75 p-3">
-            <span className="block text-[11px] font-medium text-kumo-subtle">Milestones</span>
-            <strong className="mt-0.5 block text-lg font-bold text-kumo-strong tabular-nums sm:text-xl">
-              {msDone} / {msTotal}
-            </strong>
-          </div>
-
-          <div className="rounded-lg border border-kumo-hairline bg-kumo-recessed/75 p-3">
-            <span className="block text-[11px] font-medium text-kumo-subtle">Checklist</span>
-            <strong className="mt-0.5 block text-lg font-bold text-kumo-strong tabular-nums sm:text-xl">
-              {task.checklist.done} / {task.checklist.total}
-            </strong>
-          </div>
-        </div>
-
-        <section>
-          <h3 className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-wider text-kumo-subtle">
-            Milestones
-          </h3>
-          <MilestoneList milestones={task.milestones} />
-        </section>
+        <HumanInTheLoopCard
+          key={`hitl:${taskKey}`}
+          humanInTheLoop={task.humanInTheLoop}
+          layout="stacked"
+        />
 
         {artifacts.length > 0 && (
           <section>

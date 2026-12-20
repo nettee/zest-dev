@@ -24,6 +24,9 @@ export function TaskRow({
 }) {
   const msDone = task.milestones.filter(m => m.done).length;
   const msTotal = task.milestones.length;
+  const pendingDecisions = task.humanInTheLoop?.decisions?.length ?? 0;
+  const pendingActions = task.humanInTheLoop?.actions?.length ?? 0;
+  const pendingHitl = pendingDecisions + pendingActions;
   const isDone = !task.archived && task.progress === 100;
   const isMuted = task.archived || (showProject && project.archived);
   const formattedDate = formatTaskDate(task.updatedAt, now);
@@ -70,6 +73,19 @@ export function TaskRow({
               <span title={task.warnings.join('; ')} className="inline-flex">
                 <Badge variant="warning" className="px-1.5 py-0 text-[11px]">
                   {task.warnings.length} warn
+                </Badge>
+              </span>
+            )}
+            {pendingHitl > 0 && (
+              <span
+                title={`${pendingDecisions} pending ${pendingDecisions === 1 ? 'decision' : 'decisions'}, ${pendingActions} pending ${pendingActions === 1 ? 'action' : 'actions'}`}
+                className="inline-flex"
+              >
+                <Badge
+                  variant={pendingDecisions > 0 ? 'warning' : 'info'}
+                  className="px-1.5 py-0 text-[11px] tabular-nums"
+                >
+                  {pendingHitl} HITL
                 </Badge>
               </span>
             )}
