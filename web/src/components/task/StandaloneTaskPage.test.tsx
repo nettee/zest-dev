@@ -1,0 +1,259 @@
+import { Toasty } from '@cloudflare/kumo/components/toast';
+import { TooltipProvider } from '@cloudflare/kumo/components/tooltip';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../../App';
+import type { TaskDetailResponse, WorkspaceOverview } from '../../types/dashboard';
+import { StandaloneTaskPage } from './StandaloneTaskPage';
+
+function makeTaskDetail(archived = false): TaskDetailResponse {
+  return {
+    project: {
+      slug: 'alpha',
+      archived: false,
+      name: 'Project Alpha',
+      path: '/Users/dev/workspace/alpha',
+      repos: ['api-core']
+    },
+    task: {
+      slug: 'task-one',
+      projectSlug: 'alpha',
+      archived,
+      title: 'Implement CI',
+      path: '/Users/dev/workspace/alpha/tasks/task-one',
+      files: { req: true, plan: true, progress: true },
+      progress: 75,
+      milestones: [
+        { name: 'Lint setup', done: true },
+        { name: 'Unit tests', done: false }
+      ],
+      checklist: { done: 3, total: 4 },
+      warnings: [],
+      updatedAt: '2026-12-20T09:30:00.000Z'
+    },
+    documents: {
+      progress: '# Progress Body\n\nTracking work.',
+      plan: '# Plan Body\n\nUse oxlint.',
+      req: '# Req Body\n\nRequire gates.'
+    },
+    artifacts: []
+  };
+}
+
+function makeOverview(): WorkspaceOverview {
+  return {
+    generatedAt: '2026-12-20T10:00:00.000Z',
+    roots: ['/Users/dev/workspace'],
+    summary: {
+      projectCount: 1,
+      archivedProjectCount: 0,
+      activeTaskCount: 1,
+      archivedTaskCount: 0,
+      completedTaskCount: 0,
+      inProgressTaskCount: 1,
+      notStartedTaskCount: 0,
+      averageProgress: 75,
+      milestonesDone: 1,
+      milestonesTotal: 2
+    },
+    projects: [
+      {
+        slug: 'alpha',
+        name: 'Project Alpha',
+        path: '/Users/dev/workspace/alpha',
+        archived: false,
+        canArchive: true,
+        hasAgentsMd: false,
+        repos: [],
+        docsCount: 0,
+        updatedAt: '2026-12-20T09:30:00.000Z',
+        stats: {
+          activeTasks: 1,
+          archivedTasks: 0,
+          completedTasks: 0,
+          inProgressTasks: 1,
+          notStartedTasks: 0,
+          averageProgress: 75,
+          milestonesDone: 1,
+          milestonesTotal: 2
+        },
+        tasks: [makeTaskDetail(false).task]
+      }
+    ]
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
+function renderStandalone(onNavigate = vi.fn()) {
+  return render(
+    <TooltipProvider>
+      <Toasty>
+        <StandaloneTaskPage
+          initialRoute={{
+            project: 'alpha',
+            task: 'task-one',
+            archived: false,
+            projectArchived: false
+          }}
+          isDark={false}
+          onToggleTheme={vi.fn()}
+          onNavigate={onNavigate}
+        />
+      </Toasty>
+    </TooltipProvider>
+  );
+}
+
+describe('StandaloneTaskPage', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState(null, '', '/projects/alpha/tasks/task-one');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('loads task details, updates document.title, and expands document tabs', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(makeTaskDetail(false))));
+
+    renderStandalone();
+
+    expect(await screen.findByRole('heading', { name: 'Implement CI' })).toBeInTheDocument();
+    expect(screen.getByText('75%')).toBeInTheDocument();
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    expect(screen.getByText('Checklist 3/4')).toBeInTheDocument();
+    expect(document.title).toBe('Implement CI — alpha · Zest Dev');
+
+    await user.click(screen.getByRole('button', { name: /Documents/i }));
+    expect(await screen.findByText('Progress Body')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'plan.md' }));
+    expect(await screen.findByText('Plan Body')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'req.md' }));
+    expect(await screen.findByText('Req Body')).toBeInTheDocument();
+  });
+
+  it('toggles Live button aria-pressed and refreshes task manually', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(makeTaskDetail(false)));
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderStandalone();
+    await screen.findByRole('heading', { name: 'Implement CI' });
+    const initialCalls = fetchMock.mock.calls.length;
+
+    const liveBtn = screen.getByRole('button', { name: 'Live' });
+    expect(liveBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(liveBtn);
+    expect(liveBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Refresh task' }));
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(initialCalls);
+    });
+  });
+
+  it('archives task, updates URL pathname to archived route, and reloads detail', async () => {
+    const user = userEvent.setup();
+    let isArchived = false;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/archive' && init?.method === 'POST') {
+        isArchived = true;
+        return Promise.resolve(
+          jsonResponse({
+            ok: true,
+            action: 'archive',
+            type: 'task',
+            slug: 'task-one',
+            project: 'alpha',
+            task: 'task-one',
+            from: '/a',
+            to: '/b',
+            dryRun: false
+          })
+        );
+      }
+      if (url.startsWith('/api/task?')) {
+        return Promise.resolve(jsonResponse(makeTaskDetail(isArchived)));
+      }
+      return Promise.resolve(jsonResponse({ error: `Unexpected ${url}` }, 500));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderStandalone();
+    await screen.findByRole('heading', { name: 'Implement CI' });
+
+    await user.click(screen.getByRole('button', { name: 'Archive task Implement CI' }));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/projects/alpha/tasks/archived/task-one');
+    });
+    expect(await screen.findByText('Archived')).toBeInTheDocument();
+  });
+
+  it('displays Task Unavailable when task fetch fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ error: 'Task not found' }, 404))
+    );
+
+    renderStandalone();
+
+    expect(await screen.findByRole('heading', { name: 'Task Unavailable' })).toBeInTheDocument();
+    expect(screen.getByText('Task not found')).toBeInTheDocument();
+    expect(document.title).toBe('Task Unavailable · Zest Dev');
+  });
+});
+
+describe('App route dispatch', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('renders StandaloneTaskPage for task routes and navigates back to OverviewPage via All link', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/projects/alpha/tasks/task-one');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith('/api/task?')) {
+          return Promise.resolve(jsonResponse(makeTaskDetail(false)));
+        }
+        if (url === '/api/overview') {
+          return Promise.resolve(jsonResponse(makeOverview()));
+        }
+        return Promise.resolve(jsonResponse({ error: `Unexpected ${url}` }, 500));
+      })
+    );
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Implement CI' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'All' }));
+    expect(window.location.pathname).toBe('/');
+    expect(await screen.findByText('Project Alpha')).toBeInTheDocument();
+  });
+});

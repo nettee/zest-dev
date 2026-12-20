@@ -10,6 +10,10 @@ import {
   sortTasks
 } from './filters';
 
+function localIso(y: number, m: number, d: number, hh = 12, mm = 0): string {
+  return new Date(y, m - 1, d, hh, mm).toISOString();
+}
+
 function makeTask(overrides: Partial<TaskItem>): TaskItem {
   return {
     slug: 'task-a',
@@ -51,6 +55,84 @@ function makeProject(overrides: Partial<ProjectItem>): ProjectItem {
     updatedAt: '2026-12-20T10:00:00.000Z',
     ...overrides
   };
+}
+
+function makeFixtureProjects(): ProjectItem[] {
+  return [
+    makeProject({
+      slug: 'alpha',
+      name: 'Alpha',
+      repos: ['alpha-api'],
+      tasks: [
+        makeTask({
+          slug: 'shared-slug',
+          projectSlug: 'alpha',
+          title: 'Alpha Shared',
+          progress: 40,
+          updatedAt: localIso(2026, 12, 20, 15, 0)
+        }),
+        makeTask({
+          slug: 'done-today',
+          projectSlug: 'alpha',
+          title: 'Done Today',
+          progress: 100,
+          updatedAt: localIso(2026, 12, 20, 16, 0)
+        }),
+        makeTask({
+          slug: 'not-started-week',
+          projectSlug: 'alpha',
+          title: 'Not Started Week',
+          progress: 0,
+          updatedAt: localIso(2026, 12, 16, 9, 0)
+        }),
+        makeTask({
+          slug: 'arch-task',
+          projectSlug: 'alpha',
+          archived: true,
+          title: 'Archived Task',
+          progress: 100,
+          updatedAt: localIso(2026, 12, 19, 10, 0)
+        })
+      ]
+    }),
+    makeProject({
+      slug: 'beta',
+      name: 'Beta',
+      tasks: [
+        makeTask({
+          slug: 'shared-slug',
+          projectSlug: 'beta',
+          title: 'Beta Shared',
+          progress: 80,
+          milestones: [{ name: 'Deploy Check', done: false }],
+          updatedAt: localIso(2026, 12, 20, 14, 0)
+        }),
+        makeTask({
+          slug: 'no-date',
+          projectSlug: 'beta',
+          title: 'Undated Task',
+          progress: null,
+          warnings: ['Missing progress.md'],
+          updatedAt: null
+        })
+      ]
+    }),
+    makeProject({
+      slug: 'legacy',
+      name: 'Legacy',
+      archived: true,
+      tasks: [
+        makeTask({
+          slug: 'legacy-active-flag',
+          projectSlug: 'legacy',
+          archived: false,
+          title: 'Inside Archived Project',
+          progress: 100,
+          updatedAt: localIso(2026, 12, 20, 11, 0)
+        })
+      ]
+    })
+  ];
 }
 
 describe('filters', () => {
@@ -170,9 +252,6 @@ describe('filters', () => {
   });
 
   describe('classifyTimeGroup', () => {
-    const localIso = (y: number, m: number, d: number, hh = 12, mm = 0) =>
-      new Date(y, m - 1, d, hh, mm).toISOString();
-
     it('classifies local calendar days accurately including skew, boundaries, and invalid input', () => {
       const now = new Date(2026, 11, 20, 18, 30);
 
@@ -200,87 +279,7 @@ describe('filters', () => {
   });
 
   describe('filterTasksTimeline', () => {
-    const localIso = (y: number, m: number, d: number, hh = 12, mm = 0) =>
-      new Date(y, m - 1, d, hh, mm).toISOString();
     const now = new Date(2026, 11, 20, 18, 30);
-
-    function makeFixtureProjects(): ProjectItem[] {
-      return [
-        makeProject({
-          slug: 'alpha',
-          name: 'Alpha',
-          repos: ['alpha-api'],
-          tasks: [
-            makeTask({
-              slug: 'shared-slug',
-              projectSlug: 'alpha',
-              title: 'Alpha Shared',
-              progress: 40,
-              updatedAt: localIso(2026, 12, 20, 15, 0)
-            }),
-            makeTask({
-              slug: 'done-today',
-              projectSlug: 'alpha',
-              title: 'Done Today',
-              progress: 100,
-              updatedAt: localIso(2026, 12, 20, 16, 0)
-            }),
-            makeTask({
-              slug: 'not-started-week',
-              projectSlug: 'alpha',
-              title: 'Not Started Week',
-              progress: 0,
-              updatedAt: localIso(2026, 12, 16, 9, 0)
-            }),
-            makeTask({
-              slug: 'arch-task',
-              projectSlug: 'alpha',
-              archived: true,
-              title: 'Archived Task',
-              progress: 100,
-              updatedAt: localIso(2026, 12, 19, 10, 0)
-            })
-          ]
-        }),
-        makeProject({
-          slug: 'beta',
-          name: 'Beta',
-          tasks: [
-            makeTask({
-              slug: 'shared-slug',
-              projectSlug: 'beta',
-              title: 'Beta Shared',
-              progress: 80,
-              milestones: [{ name: 'Deploy Check', done: false }],
-              updatedAt: localIso(2026, 12, 20, 14, 0)
-            }),
-            makeTask({
-              slug: 'no-date',
-              projectSlug: 'beta',
-              title: 'Undated Task',
-              progress: null,
-              warnings: ['Missing progress.md'],
-              updatedAt: null
-            })
-          ]
-        }),
-        makeProject({
-          slug: 'legacy',
-          name: 'Legacy',
-          archived: true,
-          tasks: [
-            makeTask({
-              slug: 'legacy-active-flag',
-              projectSlug: 'legacy',
-              archived: false,
-              title: 'Inside Archived Project',
-              progress: 100,
-              updatedAt: localIso(2026, 12, 20, 11, 0)
-            })
-          ]
-        })
-      ];
-    }
 
     it('flattens tasks across projects, computes stats/subtitles, keeps unique keys, and separates effectively archived tasks', () => {
       const result = filterTasksTimeline(

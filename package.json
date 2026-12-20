@@ -1,6 +1,6 @@
 {
   "name": "zest-dev",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "A lightweight, human-interactive development workflow for AI-assisted coding",
   "author": {
     "name": "nettee",
@@ -36,6 +36,7 @@
     "dev:dashboard": "pnpm --dir web dev",
     "build:dashboard": "pnpm --dir web build",
     "typecheck:dashboard": "pnpm --dir web typecheck",
+    "lint:dashboard": "pnpm --dir web lint",
     "test:dashboard-ui": "pnpm --dir web test",
     "test:ci-version-freshness": "node scripts/ci/test-check-version-freshness.js",
     "test:ci-pr-bump": "node scripts/ci/test-should-bump-pr-version.js",
