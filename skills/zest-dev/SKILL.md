@@ -59,14 +59,17 @@ milestones:
 ```
 
 - `progress`: integer `0`–`100` representing overall completion.
-- `milestones`: ordered list of `{ name, done }` entries.
+- `milestones`: ordered list of `{ name, done }` entries; keep in sync with checklist milestones (`🏁 M`).
 - `human_in_the_loop` *(optional)*: mapping with optional `decisions` (待拍板/待决策) and `actions` (待人工处理) lists, each entry a concise Markdown string. Remove entries once resolved.
 - Update frontmatter whenever completion, milestones, or human-in-the-loop items change.
 
 Keep the body short and scannable:
 
 1. One-line header links to `req.md`, `plan.md`, and relevant external issues/docs.
-2. Phased checklist—aim for one line per item (what landed + PR/commit anchor or brief outcome).
+2. Phased checklist—aim for one line per item (what landed + PR/commit anchor or brief outcome), following lightweight conventions rather than a fixed template:
+   - **Phases (`P1`, `P1.1`, …)**: group multi-stage work by phase (`P0` optional for upfront prep; skip numbering for trivial tasks). Avoid alternate prefixes (`W`/`Stage`/`Track`) or using `P0`/`P1` for priorities, and drop the checkbox on cancelled or handed-off items instead of checking them off.
+   - **Milestones (`🏁 M1`, `🏁 M2`, …)**: optional special items placed only at the end of a phase when completion marks a milestone—never use `M` as a phase container, and keep them consistent with frontmatter `milestones`.
+   - **Gates (`🚦 G1`, `🚦 G2`, …)**: special items for prerequisites required before continuing (others' work, observation conditions, or user confirmation), placed before the work they guard. Do not treat gates as separate dashboard metadata; surface a gate in `human_in_the_loop` only when reaching it requires human input or action.
 3. Brief reverse-chronological changelog for material shifts or milestones only.
 
 ### Dashboard link when creating a task
