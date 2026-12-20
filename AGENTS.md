@@ -6,9 +6,10 @@ Zest Dev: A lightweight, human-interactive development workflow for AI-assisted 
 
 ## Agent Skill Environment
 
-- Keep lifecycle invariants, recording rules, and reusable content guidance in the `zest-dev` skill. The skill should route by requested outcome; Section Guides should define the Overview, Requirements, Design, Plan, and Implementation content contracts through progressive disclosure.
-- Refer to the skill by its registered name (`zest-dev`), not by repository or deployed file paths.
-- Keep the CLI-created Spec templates thin. New Specs include `spec.md` plus `implementation.md` with brief placeholders only; concrete writing guidance belongs in the Section Guides.
+- `zest-dev` defines lightweight conventions for cross-repo projects (`AGENTS.md`, `repos/`, `docs/`, `tasks/`, `tasks/archived/`) and tasks (`req.md`, `plan.md`, and one-screen `progress.md` with `progress` / `milestones` frontmatter).
+- `zest-dev-spec` keeps single-repo Spec lifecycle invariants, recording rules, and reusable content guidance. Its Section Guides define the Overview, Requirements, Design, Plan, and Implementation content contracts through progressive disclosure.
+- Refer to skills by their registered names (`zest-dev`, `zest-dev-spec`), not by repository or deployed file paths.
+- Keep the CLI-created Spec templates thin. New Specs include `spec.md` plus `implementation.md` with brief placeholders only; concrete writing guidance belongs in the `zest-dev-spec` Section Guides.
 - `zest-dev init` installs packaged skills only to `~/.agents/skills/<name>/`; it does not deploy editor-specific command or agent paths.
 
 ## Development

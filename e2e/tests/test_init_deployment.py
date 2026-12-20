@@ -40,11 +40,30 @@ def test_default_global_init_installs_all_packaged_skills(cli):
 
     zest_dev_dir = skills_dir / "zest-dev"
     for filename in SKILL_SECTION_FILES:
-        assert (zest_dev_dir / filename).exists()
-        expected = (source_root / "skills" / "zest-dev" / filename).read_text(encoding="utf-8")
-        assert (zest_dev_dir / filename).read_text(encoding="utf-8") == expected
+        assert not (zest_dev_dir / filename).exists()
 
-    skill_content = (zest_dev_dir / "SKILL.md").read_text(encoding="utf-8")
+    project_skill_content = (zest_dev_dir / "SKILL.md").read_text(encoding="utf-8")
+    for expected_snippet in [
+        "Project layout",
+        "Placement boundaries",
+        "tasks/archived/",
+        "Task structure",
+        "req.md",
+        "plan.md",
+        "progress.md",
+        "progress:",
+        "milestones:",
+        "one screen",
+    ]:
+        assert expected_snippet in project_skill_content
+
+    spec_skill_dir = skills_dir / "zest-dev-spec"
+    for filename in SKILL_SECTION_FILES:
+        assert (spec_skill_dir / filename).exists()
+        expected = (source_root / "skills" / "zest-dev-spec" / filename).read_text(encoding="utf-8")
+        assert (spec_skill_dir / filename).read_text(encoding="utf-8") == expected
+
+    skill_content = (spec_skill_dir / "SKILL.md").read_text(encoding="utf-8")
     assert "new → designed → planned → implemented" in skill_content
     assert "Statuses describe content maturity" in skill_content
     assert "Section Guide routing" in skill_content
@@ -53,12 +72,12 @@ def test_default_global_init_installs_all_packaged_skills(cli):
     assert "grilling" not in skill_content
     assert "Lightweight Design Approach" not in skill_content
 
-    overview_guide = (zest_dev_dir / "overview.md").read_text(encoding="utf-8")
+    overview_guide = (spec_skill_dir / "overview.md").read_text(encoding="utf-8")
     assert "Overview content contract" in overview_guide
     assert "Requirements content contract" in overview_guide
     assert "recommended next" not in overview_guide
 
-    design_guide = (zest_dev_dir / "design.md").read_text(encoding="utf-8")
+    design_guide = (spec_skill_dir / "design.md").read_text(encoding="utf-8")
     assert "short Design" in design_guide or "Keep the Design section short" in design_guide
     assert "Do not create a separate `design.md` Design Record" in design_guide
     assert "Research Findings" not in design_guide
@@ -68,7 +87,7 @@ def test_default_global_init_installs_all_packaged_skills(cli):
     assert "## Deferred Follow-Ups (DFU)" not in design_guide
     assert "EAG" not in design_guide
 
-    plan_guide = (zest_dev_dir / "plan.md").read_text(encoding="utf-8")
+    plan_guide = (spec_skill_dir / "plan.md").read_text(encoding="utf-8")
     assert "`to-tickets`" in plan_guide
     assert "Do not create GitHub issues or external issue-tracker entries unless the user explicitly asks for that." in plan_guide
     assert "Ticket format is flexible" in plan_guide
@@ -77,7 +96,7 @@ def test_default_global_init_installs_all_packaged_skills(cli):
     assert "Strongly include" in plan_guide
     assert "EAG Validation" not in plan_guide
 
-    implementation_guide = (zest_dev_dir / "implementation.md").read_text(encoding="utf-8")
+    implementation_guide = (spec_skill_dir / "implementation.md").read_text(encoding="utf-8")
     assert "`tdd`" not in implementation_guide
     assert "end-to-end check" in implementation_guide
     assert "text proof" in implementation_guide
@@ -94,7 +113,16 @@ def test_init_reruns_clean_only_removed_zest_dev_files(cli):
     cli.yaml("init", env=env)
 
     skill_dir = Path(env["HOME"]) / ".agents" / "skills" / "zest-dev"
-    for legacy_name in ["new.md", "research.md", "implement.md"]:
+    removed_names = [
+        "new.md",
+        "research.md",
+        "implement.md",
+        "overview.md",
+        "design.md",
+        "plan.md",
+        "implementation.md",
+    ]
+    for legacy_name in removed_names:
         (skill_dir / legacy_name).write_text("# stale section guide", encoding="utf-8")
     (skill_dir / "my-notes.md").write_text("# user file", encoding="utf-8")
 
@@ -102,7 +130,7 @@ def test_init_reruns_clean_only_removed_zest_dev_files(cli):
     assert output["ok"] is True
     assert output["skills"] == [f"{name}/" for name in EXPECTED_SKILLS]
 
-    for legacy_name in ["new.md", "research.md", "implement.md"]:
+    for legacy_name in removed_names:
         assert not (skill_dir / legacy_name).exists()
     assert (skill_dir / "my-notes.md").exists()
 

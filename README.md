@@ -71,16 +71,12 @@ If publishing fails, inspect the `Publish npm` workflow run on `main` before ret
 
 ## Usage Workflow
 
-Zest Dev uses a **content-contract skill** model:
+Zest Dev packages two distinct skills:
 
-- the `zest-dev` skill owns Spec lifecycle and recording contracts
-- Section Guides define Overview, Requirements, Design, Plan, and Implementation content
-- the Spec focuses on requirement semantics and scope; Design stays short; implementation notes stay minimal with text verification proof
-- the `zest-dev` CLI manages Spec files and lifecycle state
+- **`zest-dev` skill**: lightweight conventions for cross-repo **projects** (`AGENTS.md`, `repos/`, `docs/`, `tasks/`) and **tasks** (`req.md`, `plan.md`, and one-screen `progress.md` with machine-readable frontmatter: `progress` and `milestones`).
+- **`zest-dev-spec` skill + `zest-dev` CLI**: single-repo spec-driven development (`new → designed → planned → implemented`), using Section Guides for Overview, Requirements, Design, Plan, and Implementation.
 
-There is one skill plus the CLI. There are no editor command entrypoints or Design Approach routes.
-
-New-format Specs progress through `new → designed → planned → implemented`.
+`zest-dev init` installs packaged skills into `~/.agents/skills/<name>/`. There are no editor command entrypoints or Design Approach routes.
 
 ## CLI Reference
 
@@ -125,7 +121,7 @@ Valid status values: `new`, `designed`, `planned`, `implemented`
 
 ### Resource Layout
 
-Packaged agent skills live under `skills/` and are installed by `zest-dev init` into `~/.agents/skills/<name>/`.
+Packaged agent skills (`zest-dev`, `zest-dev-spec`, `cli-code-workers`, `t3-task`) live under `skills/` and are installed by `zest-dev init` into `~/.agents/skills/<name>/`.
 
 ### Project Structure
 
