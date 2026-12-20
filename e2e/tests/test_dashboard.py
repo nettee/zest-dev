@@ -206,18 +206,42 @@ def _dashboard_server(cli, ws):
 def test_dashboard_http_server(cli, tmp_path):
     ws = _build_fixture_workspace(tmp_path)
     with _dashboard_server(cli, ws) as base_url:
-        for route, expected_type in [
-            ("/", "text/html"),
-            ("/styles.css", "text/css"),
-            ("/app.js", "application/javascript"),
-            ("/task.js", "application/javascript"),
-            ("/projects/proj-alpha/tasks/task-one", "text/html"),
-            ("/projects/proj-alpha/tasks/archived/old-task", "text/html"),
+        index_html = ""
+        for route in [
+            "/",
+            "/projects/proj-alpha/tasks/task-one",
+            "/projects/proj-alpha/tasks/archived/old-task",
         ]:
             with urllib.request.urlopen(f"{base_url}{route}", timeout=5) as resp:
                 assert resp.status == 200
-                assert expected_type in resp.headers.get("Content-Type", "")
-                assert len(resp.read()) > 50
+                assert "text/html" in resp.headers.get("Content-Type", "")
+                body = resp.read().decode("utf-8")
+                assert len(body) > 50
+                assert 'href="/favicon.svg"' in body
+                assert not re.search(r'(?:src|href)=["\']https?://', body)
+                if route == "/":
+                    index_html = body
+
+        with urllib.request.urlopen(f"{base_url}/favicon.svg", timeout=5) as resp:
+            assert resp.status == 200
+            assert "image/svg+xml" in resp.headers.get("Content-Type", "")
+            assert b"<svg" in resp.read()
+
+        asset_refs = re.findall(r'(?:src|href)="(/assets/[^"]+)"', index_html)
+        assert asset_refs, f"No built /assets/ references found in index.html: {index_html}"
+        for asset in asset_refs:
+            with urllib.request.urlopen(f"{base_url}{asset}", timeout=5) as resp:
+                assert resp.status == 200
+                content_type = resp.headers.get("Content-Type", "")
+                raw = resp.read()
+                assert len(raw) > 50
+                if asset.endswith(".js"):
+                    assert "application/javascript" in content_type
+                elif asset.endswith(".css"):
+                    assert "text/css" in content_type
+                    css_text = raw.decode("utf-8")
+                    assert not re.search(r"url\(\s*['\"]?https?://", css_text)
+                    assert "@import" not in css_text
 
         with urllib.request.urlopen(f"{base_url}/api/overview", timeout=5) as resp:
             overview = json.loads(resp.read().decode("utf-8"))
@@ -244,6 +268,8 @@ def test_dashboard_http_server(cli, tmp_path):
             "/api/task?project=missing&task=task-one",
             "/api/project?project=missing",
             "/projects/proj-alpha/tasks/archived",
+            "/assets/../../package.json",
+            "/assets/%2e%2e/%2e%2e/package.json",
         ]:
             try:
                 urllib.request.urlopen(f"{base_url}{bad_path}", timeout=5)

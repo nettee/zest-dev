@@ -3,6 +3,7 @@
 
 specs/
 e2e/
+web/
 test-package-env/
 node_modules/
 .npm/
