@@ -3,6 +3,11 @@ export interface Milestone {
   done: boolean;
 }
 
+export interface HumanInTheLoop {
+  decisions: string[];
+  actions: string[];
+}
+
 export interface ChecklistCount {
   done: number;
   total: number;
@@ -23,6 +28,7 @@ export interface TaskItem {
   files: TaskFiles;
   progress: number | null;
   milestones: Milestone[];
+  humanInTheLoop: HumanInTheLoop;
   checklist: ChecklistCount;
   warnings: string[];
   updatedAt: string | null;

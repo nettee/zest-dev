@@ -24,6 +24,7 @@ function makeTask(overrides: Partial<TaskItem>): TaskItem {
     files: { req: true, plan: true, progress: true },
     progress: 50,
     milestones: [{ name: 'Design', done: true }],
+    humanInTheLoop: { decisions: [], actions: [] },
     checklist: { done: 1, total: 2 },
     warnings: [],
     updatedAt: '2026-12-20T10:00:00.000Z',
@@ -187,6 +188,19 @@ describe('filters', () => {
     expect(matchesSearch(project, task, 'billing-svc')).toBe(true);
     expect(matchesSearch(project, task, 'stripe webhook')).toBe(true);
     expect(matchesSearch(project, task, 'nonexistent')).toBe(false);
+  });
+
+  it('matches search across human-in-the-loop decision and action entries', () => {
+    const project = makeProject({});
+    const task = makeTask({
+      humanInTheLoop: {
+        decisions: ['Approve legacy app retirement after [PR #2094](https://example.com)'],
+        actions: ['Rotate Forgejo build token for `core/amr`']
+      }
+    });
+
+    expect(matchesSearch(project, task, 'legacy app retirement')).toBe(true);
+    expect(matchesSearch(project, task, 'forgejo build token')).toBe(true);
   });
 
   it('partitions active and archived projects and sets auto-expand flags', () => {

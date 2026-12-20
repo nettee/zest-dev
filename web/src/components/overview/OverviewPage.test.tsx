@@ -56,6 +56,7 @@ function makeOverview(): WorkspaceOverview {
               { name: 'Lint', done: true },
               { name: 'Tests', done: false }
             ],
+            humanInTheLoop: { decisions: [], actions: [] },
             checklist: { done: 1, total: 2 },
             warnings: [],
             updatedAt: '2026-12-20T09:00:00.000Z'
@@ -92,6 +93,7 @@ function makeOverview(): WorkspaceOverview {
             files: { req: true, plan: true, progress: true },
             progress: 100,
             milestones: [],
+            humanInTheLoop: { decisions: [], actions: [] },
             checklist: { done: 0, total: 0 },
             warnings: [],
             updatedAt: '2026-12-01T09:00:00.000Z'

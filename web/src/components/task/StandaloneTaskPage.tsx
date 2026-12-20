@@ -25,9 +25,9 @@ import type {
 } from '../../types/dashboard';
 import { ArchiveIconButton } from '../ArchiveButton';
 import { BrandMark } from '../BrandMark';
+import { HumanInTheLoopCard } from '../HumanInTheLoopCard';
 import { MarkdownView } from '../MarkdownView';
-import { MilestoneList } from '../MilestoneList';
-import { ProgressBar } from '../ProgressBar';
+import { ProgressMilestonesCard } from '../ProgressMilestonesCard';
 import { ThemeToggle } from '../ThemeToggle';
 import { WarningsBanner } from '../WarningsBanner';
 
@@ -232,11 +232,12 @@ export function StandaloneTaskPage({
   const task = detail?.task ?? null;
   const project = detail?.project ?? null;
   const milestones = task?.milestones ?? [];
-  const msDone = milestones.filter(m => m.done).length;
-  const msTotal = milestones.length;
   const isTaskArchived = Boolean(task?.archived ?? route.archived);
   const isProjectArchived = Boolean(project?.archived ?? route.projectArchived);
   const isDone = Boolean(task && !isTaskArchived && task.progress === 100);
+  const taskKey = task
+    ? `${project?.slug ?? route.project}:${isProjectArchived ? 1 : 0}:${task.slug}:${isTaskArchived ? 1 : 0}`
+    : '';
 
   const availableTabs = detail
     ? DOC_KEYS.filter(key => detail.documents[key] !== null)
@@ -387,46 +388,18 @@ export function StandaloneTaskPage({
         </Surface>
       ) : task ? (
         <>
-          <main className="grid grid-cols-1 gap-3.5 md:grid-cols-12">
-            <Surface
-              data-widget="progress"
-              className="flex flex-col justify-between gap-3 rounded-xl border border-kumo-line bg-kumo-base p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:p-5 md:col-span-5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="m-0 text-xs font-semibold uppercase tracking-wider text-kumo-subtle">
-                  Progress
-                </h2>
-                <strong className="text-3xl font-bold leading-none tracking-tight text-kumo-strong tabular-nums">
-                  {task.progress !== null ? `${task.progress}%` : '—'}
-                </strong>
-              </div>
-              <ProgressBar value={task.progress} size="md" />
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-kumo-subtle tabular-nums">
-                <span>
-                  {msTotal > 0 ? `${msDone} of ${msTotal} milestones` : 'No milestones'}
-                </span>
-                {task.checklist.total > 0 && (
-                  <span>
-                    Checklist {task.checklist.done}/{task.checklist.total}
-                  </span>
-                )}
-              </div>
-            </Surface>
-
-            <Surface
-              data-widget="milestones"
-              className="flex flex-col gap-3 rounded-xl border border-kumo-line bg-kumo-base p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:p-5 md:col-span-7"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="m-0 text-xs font-semibold uppercase tracking-wider text-kumo-subtle">
-                  Milestones
-                </h2>
-                <Badge variant="secondary" className="px-2 py-0 text-xs tabular-nums">
-                  {msDone} / {msTotal}
-                </Badge>
-              </div>
-              <MilestoneList milestones={milestones} />
-            </Surface>
+          <main className="flex flex-col gap-3.5">
+            <ProgressMilestonesCard
+              key={taskKey}
+              progress={task.progress}
+              milestones={milestones}
+              checklist={task.checklist}
+            />
+            <HumanInTheLoopCard
+              key={`hitl:${taskKey}`}
+              humanInTheLoop={task.humanInTheLoop}
+              layout="adaptive"
+            />
           </main>
 
           {availableTabs.length > 0 && (

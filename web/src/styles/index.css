@@ -45,6 +45,20 @@
   margin-bottom: 0;
 }
 
+.zest-markdown-compact {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.zest-markdown-compact p {
+  margin: 5px 0;
+}
+
+.zest-markdown-compact ul,
+.zest-markdown-compact ol {
+  margin: 4px 0 6px;
+}
+
 .zest-markdown h1,
 .zest-markdown h2,
 .zest-markdown h3,

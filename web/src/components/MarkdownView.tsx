@@ -129,12 +129,22 @@ function renderBlock(block: MarkdownBlock, index: number): ReactNode {
   }
 }
 
-export function MarkdownView({ content }: { content: string | null | undefined }) {
+export function MarkdownView({
+  content,
+  compact = false
+}: {
+  content: string | null | undefined;
+  compact?: boolean;
+}) {
   const blocks = useMemo(() => parseMarkdown(content ?? ''), [content]);
 
   if (blocks.length === 0) {
     return <p className="m-0 text-xs text-kumo-subtle">No content.</p>;
   }
 
-  return <div className="zest-markdown">{blocks.map(renderBlock)}</div>;
+  return (
+    <div className={compact ? 'zest-markdown zest-markdown-compact' : 'zest-markdown'}>
+      {blocks.map(renderBlock)}
+    </div>
+  );
 }
