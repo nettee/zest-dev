@@ -21,6 +21,7 @@ const {
 const { installSkills, getGlobalSkillsDir } = require('../lib/skill-installer');
 const { scanWorkspace } = require('../lib/dashboard-scanner');
 const { startDashboardServer } = require('../lib/dashboard-server');
+const { resolveDashboardOptions } = require('../lib/config');
 const packageJson = require('../package.json');
 
 const program = new Command();
@@ -281,27 +282,34 @@ program
   .command('dashboard [roots...]')
   .alias('serve')
   .description('Launch a local web dashboard aggregating projects and tasks')
-  .option('-p, --port <port>', 'Port to bind (0 for ephemeral)', '4177')
-  .option('-H, --host <host>', 'Host to bind', '127.0.0.1')
+  .option('-p, --port <port>', 'Port to bind (0 for ephemeral; default: 4177)')
+  .option('-H, --host <host>', 'Host to bind (default: 127.0.0.1)')
   .option('--open', 'Open the dashboard in the default browser')
   .option('--json', 'Output aggregated overview JSON and exit')
   .action(async (roots, options) => {
     try {
-      const targetRoots = roots && roots.length > 0 ? roots : [process.cwd()];
-      const overview = scanWorkspace(targetRoots);
+      const resolved = resolveDashboardOptions({
+        cliRoots: roots,
+        cliHost: options.host,
+        cliPort: options.port
+      });
+      const overview = scanWorkspace(resolved.roots);
 
       if (options.json) {
         console.log(JSON.stringify(overview, null, 2));
         return;
       }
 
-      const instance = await startDashboardServer(targetRoots, {
-        host: options.host,
-        port: Number(options.port)
+      const instance = await startDashboardServer(resolved.roots, {
+        host: resolved.host,
+        port: resolved.port
       });
 
       const { summary } = overview;
       console.log(`Zest Dev Dashboard running at ${instance.url}`);
+      if (resolved.configLoaded) {
+        console.log(`Using config: ${resolved.configPath}`);
+      }
       console.log(
         `Scanned ${summary.projectCount} projects (${summary.activeTaskCount} active tasks, ${summary.archivedTaskCount} archived).`
       );
