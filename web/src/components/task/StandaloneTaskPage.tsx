@@ -1,16 +1,12 @@
 import { Badge } from '@cloudflare/kumo/components/badge';
 import { Breadcrumbs } from '@cloudflare/kumo/components/breadcrumbs';
 import { Button } from '@cloudflare/kumo/components/button';
-import { Collapsible } from '@cloudflare/kumo/components/collapsible';
 import { Loader } from '@cloudflare/kumo/components/loader';
 import { Surface } from '@cloudflare/kumo/components/surface';
-import { Tabs } from '@cloudflare/kumo/components/tabs';
 import { useKumoToastManager } from '@cloudflare/kumo/components/toast';
 import {
   ArrowLeftIcon,
-  ArrowsClockwiseIcon,
-  CaretDownIcon,
-  FileTextIcon
+  ArrowsClockwiseIcon
 } from '@phosphor-icons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
@@ -25,14 +21,11 @@ import type {
 } from '../../types/dashboard';
 import { ArchiveIconButton } from '../ArchiveButton';
 import { BrandMark } from '../BrandMark';
-import { HumanInTheLoopCard } from '../HumanInTheLoopCard';
-import { MarkdownView } from '../MarkdownView';
-import { ProgressMilestonesCard } from '../ProgressMilestonesCard';
+import { TaskDetailContent } from '../TaskDetailContent';
 import { ThemeToggle } from '../ThemeToggle';
 import { WarningsBanner } from '../WarningsBanner';
 
 const POLL_INTERVAL_MS = 30000;
-const DOC_KEYS: DocumentTabKey[] = ['progress', 'plan', 'req'];
 
 export function StandaloneTaskPage({
   initialRoute,
@@ -53,7 +46,6 @@ export function StandaloneTaskPage({
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(true);
   const [archiving, setArchiving] = useState(false);
-  const [docsOpen, setDocsOpen] = useState(false);
   const [activeDocTab, setActiveDocTab] = useState<DocumentTabKey>('progress');
 
   const routeRef = useRef<TaskRoute>(route);
@@ -231,20 +223,9 @@ export function StandaloneTaskPage({
 
   const task = detail?.task ?? null;
   const project = detail?.project ?? null;
-  const milestones = task?.milestones ?? [];
   const isTaskArchived = Boolean(task?.archived ?? route.archived);
   const isProjectArchived = Boolean(project?.archived ?? route.projectArchived);
   const isDone = Boolean(task && !isTaskArchived && task.progress === 100);
-  const taskKey = task
-    ? `${project?.slug ?? route.project}:${isProjectArchived ? 1 : 0}:${task.slug}:${isTaskArchived ? 1 : 0}`
-    : '';
-
-  const availableTabs = detail
-    ? DOC_KEYS.filter(key => detail.documents[key] !== null)
-    : [];
-  const resolvedTab: DocumentTabKey = availableTabs.includes(activeDocTab)
-    ? activeDocTab
-    : (availableTabs[0] ?? 'progress');
 
   return (
     <div className="mx-auto flex max-w-[920px] flex-col gap-4 px-4 pt-4 pb-12 sm:px-6 sm:pt-6">
@@ -379,69 +360,21 @@ export function StandaloneTaskPage({
       </div>
 
       {error && <WarningsBanner title="Error" warnings={[error]} />}
-      {task && <WarningsBanner warnings={task.warnings} />}
 
-      {loading && !task ? (
+      {loading && !detail ? (
         <Surface className="flex items-center justify-center gap-2 rounded-xl border border-kumo-line bg-kumo-base py-12 text-sm text-kumo-subtle">
           <Loader size="sm" />
           <span>Loading task…</span>
         </Surface>
-      ) : task ? (
-        <>
-          <main className="flex flex-col gap-3.5">
-            <ProgressMilestonesCard
-              key={taskKey}
-              progress={task.progress}
-              milestones={milestones}
-              checklist={task.checklist}
-            />
-            <HumanInTheLoopCard
-              key={`hitl:${taskKey}`}
-              humanInTheLoop={task.humanInTheLoop}
-              layout="adaptive"
-            />
-          </main>
-
-          {availableTabs.length > 0 && (
-            <Surface className="overflow-hidden rounded-xl border border-kumo-line bg-kumo-base shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-              <Collapsible.Root open={docsOpen} onOpenChange={setDocsOpen}>
-                <Collapsible.Trigger className="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-kumo-recessed/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kumo-brand sm:px-5">
-                  <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-kumo-subtle">
-                    <FileTextIcon size={14} aria-hidden="true" />
-                    Documents
-                    <Badge variant="secondary" className="px-1.5 py-0 font-mono text-[11px] normal-case">
-                      {availableTabs.length}
-                    </Badge>
-                  </span>
-                  <CaretDownIcon
-                    size={13}
-                    weight="bold"
-                    className={`shrink-0 text-kumo-subtle transition-transform duration-150 ${
-                      docsOpen ? '' : '-rotate-90'
-                    }`}
-                    aria-hidden="true"
-                  />
-                </Collapsible.Trigger>
-                <Collapsible.Panel className="border-t border-kumo-line px-4 pt-3 pb-5 sm:px-5">
-                  <Tabs
-                    variant="underline"
-                    size="sm"
-                    aria-label="Task documents"
-                    tabs={DOC_KEYS.map(key => ({
-                      value: key,
-                      label: <span className="font-mono">{key}.md</span>,
-                      disabled: detail?.documents[key] === null
-                    }))}
-                    value={resolvedTab}
-                    onValueChange={val => setActiveDocTab(val as DocumentTabKey)}
-                    className="mb-3"
-                  />
-                  <MarkdownView content={detail?.documents[resolvedTab]} />
-                </Collapsible.Panel>
-              </Collapsible.Root>
-            </Surface>
-          )}
-        </>
+      ) : detail ? (
+        <main>
+          <TaskDetailContent
+            detail={detail}
+            hitlLayout="adaptive"
+            activeDocTab={activeDocTab}
+            onDocTabChange={setActiveDocTab}
+          />
+        </main>
       ) : null}
     </div>
   );

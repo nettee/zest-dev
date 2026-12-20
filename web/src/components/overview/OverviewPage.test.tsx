@@ -115,7 +115,7 @@ function makeTaskDetail(): TaskDetailResponse {
     },
     task: makeOverview().projects[0].tasks[0],
     documents: {
-      progress: '# Progress Doc\n\nAll good.',
+      progress: '# Progress Doc\n\nAll good.\n\n## Checklist\n\n- [x] Configure linter\n- [ ] Write tests',
       plan: '# Plan Doc',
       req: '# Req Doc'
     },
@@ -150,7 +150,7 @@ describe('OverviewPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads overview metrics, keeps archived projects collapsed until expanded', async () => {
+  it('loads overview without summary metrics, shows calm HITL bar, and keeps archived projects collapsed', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(makeOverview())));
 
@@ -158,8 +158,10 @@ describe('OverviewPage', () => {
 
     expect(await screen.findByText('Project Alpha')).toBeInTheDocument();
     expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
-    const summaryRegion = screen.getByRole('region', { name: 'Workspace summary' });
-    expect(within(summaryRegion).getByText('60%')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Workspace summary' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText('All clear — no items waiting on you or ready for review')
+    ).toBeInTheDocument();
     expect(screen.queryByText('Legacy Project')).not.toBeInTheDocument();
 
     const archivedSectionBtn = screen.getByRole('button', { name: /Archived Projects/i });
@@ -168,6 +170,119 @@ describe('OverviewPage', () => {
     await user.click(archivedSectionBtn);
     expect(archivedSectionBtn).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Legacy Project')).toBeInTheDocument();
+  });
+
+  it('aggregates cross-project HITL and Ready for Review items, opens drawer, archives, and toggles collapse', async () => {
+    const user = userEvent.setup();
+    const overview = makeOverview();
+    overview.projects[0].tasks.push(
+      {
+        slug: 'gate-task',
+        projectSlug: 'alpha',
+        archived: false,
+        title: 'Release Gate',
+        path: '/Users/dev/workspace/alpha/tasks/gate-task',
+        files: { req: true, plan: true, progress: true },
+        progress: 80,
+        milestones: [{ name: 'Prep', done: true }],
+        humanInTheLoop: {
+          decisions: ['Approve canary window'],
+          actions: ['Rotate `BUILD_TOKEN`']
+        },
+        checklist: { done: 4, total: 5 },
+        warnings: [],
+        updatedAt: '2026-12-20T09:30:00.000Z'
+      },
+      {
+        slug: 'ready-task',
+        projectSlug: 'alpha',
+        archived: false,
+        title: 'Finished Migration',
+        path: '/Users/dev/workspace/alpha/tasks/ready-task',
+        files: { req: true, plan: true, progress: true },
+        progress: 100,
+        milestones: [{ name: 'Done', done: true }],
+        humanInTheLoop: { decisions: [], actions: [] },
+        checklist: { done: 2, total: 2 },
+        warnings: [],
+        updatedAt: '2026-12-20T09:45:00.000Z'
+      }
+    );
+
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/overview') {
+        return Promise.resolve(jsonResponse(overview));
+      }
+      if (url.startsWith('/api/task?')) {
+        return Promise.resolve(
+          jsonResponse({
+            ...makeTaskDetail(),
+            task: overview.projects[0].tasks[1]
+          })
+        );
+      }
+      if (url === '/api/archive' && init?.method === 'POST') {
+        return Promise.resolve(
+          jsonResponse({
+            ok: true,
+            action: 'archive',
+            type: 'task',
+            slug: 'ready-task',
+            project: 'alpha',
+            task: 'ready-task',
+            from: '/a',
+            to: '/b',
+            dryRun: false
+          })
+        );
+      }
+      return Promise.resolve(jsonResponse({ error: `Unexpected ${url}` }, 500));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderOverviewPage();
+
+    const hitlRegion = await screen.findByRole('region', { name: 'Human in the Loop' });
+    expect(within(hitlRegion).getByText('1 Decision')).toBeInTheDocument();
+    expect(within(hitlRegion).getByText('1 Action')).toBeInTheDocument();
+    expect(within(hitlRegion).getByText('1 Ready for Review')).toBeInTheDocument();
+    expect(within(hitlRegion).getByText('Approve canary window')).toBeInTheDocument();
+    expect(within(hitlRegion).getByText('BUILD_TOKEN')).toBeInTheDocument();
+    expect(within(hitlRegion).getByText('Finished Migration')).toBeInTheDocument();
+
+    // Archive directly from Ready for Review card
+    await user.click(
+      within(hitlRegion).getByRole('button', {
+        name: 'Archive task Finished Migration (alpha)'
+      })
+    );
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'task',
+          project: 'alpha',
+          task: 'ready-task',
+          projectArchived: false
+        })
+      });
+    });
+
+    // Clicking a Waiting on You item opens the task detail drawer
+    const decisionBtns = within(hitlRegion).getAllByRole('button', { name: /Release Gate/i });
+    await user.click(decisionBtns[0]);
+    const dialog = await screen.findByRole('dialog', { name: 'Release Gate' });
+    expect(within(dialog).getByText('Approve canary window')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close drawer (Esc)' }));
+
+    // Collapse and re-expand the HITL aggregation panel
+    const toggleBtn = within(hitlRegion).getByRole('button', { name: /Human in the Loop/i });
+    await user.click(toggleBtn);
+    expect(within(hitlRegion).queryByText('Approve canary window')).not.toBeInTheDocument();
+    await user.click(toggleBtn);
+    expect(await within(hitlRegion).findByText('Approve canary window')).toBeInTheDocument();
   });
 
   it('filters by search query, shows empty state, and resets filters', async () => {
@@ -234,6 +349,12 @@ describe('OverviewPage', () => {
     await screen.findByText('Setup CI Gates');
 
     await user.click(screen.getByRole('button', { name: /^Setup CI Gates/i }));
+    expect(await screen.findByText('Lint')).toBeInTheDocument();
+    expect(screen.getByText('Configure linter')).toBeInTheDocument();
+    expect(screen.queryByText('Progress Doc')).not.toBeInTheDocument();
+    expect(screen.queryByText('notes.md')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Documents/i }));
     expect(await screen.findByText('Progress Doc')).toBeInTheDocument();
     expect(screen.getByText('notes.md')).toBeInTheDocument();
 

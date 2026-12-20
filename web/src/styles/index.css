@@ -210,6 +210,64 @@
   margin: 14px 0;
 }
 
+.zest-markdown del,
+.zest-inline-md del {
+  text-decoration: line-through;
+  opacity: 0.75;
+}
+
+.zest-inline-md code {
+  background-color: var(--color-kumo-tint);
+  color: var(--text-color-kumo-strong);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 12px;
+}
+
+.zest-inline-md a {
+  color: var(--text-color-kumo-link);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.zest-inline-md a:hover {
+  text-decoration: underline;
+}
+
+.zest-inline-md strong {
+  color: var(--text-color-kumo-strong);
+  font-weight: 600;
+}
+
+.zest-doc-link {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-color-kumo-link);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.zest-doc-link:hover {
+  text-decoration: underline;
+}
+
+.zest-doc-link:focus-visible {
+  outline: 2px solid var(--color-kumo-brand);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.zest-local-ref {
+  color: var(--text-color-kumo-default);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--color-kumo-interact);
+  text-underline-offset: 2px;
+}
+
 @keyframes zest-pulse-dot {
   0%, 100% {
     opacity: 1;

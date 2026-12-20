@@ -2,7 +2,6 @@ import { Badge } from '@cloudflare/kumo/components/badge';
 import { Button } from '@cloudflare/kumo/components/button';
 import { InlineCopyText } from '@cloudflare/kumo/components/inline-copy-text';
 import { Loader } from '@cloudflare/kumo/components/loader';
-import { Tabs } from '@cloudflare/kumo/components/tabs';
 import { Dialog } from '@cloudflare/kumo/primitives/dialog';
 import { ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react';
 import { formatDateTime, shortenPath } from '../../lib/format';
@@ -13,9 +12,8 @@ import type {
   TaskDetailResponse
 } from '../../types/dashboard';
 import { ArchiveIconButton } from '../ArchiveButton';
-import { HumanInTheLoopCard } from '../HumanInTheLoopCard';
 import { MarkdownView } from '../MarkdownView';
-import { ProgressMilestonesCard } from '../ProgressMilestonesCard';
+import { TaskDetailContent } from '../TaskDetailContent';
 import { WarningsBanner } from '../WarningsBanner';
 
 export type DrawerState =
@@ -39,8 +37,6 @@ export type DrawerState =
       error: string | null;
       detail: ProjectDetailResponse | null;
     };
-
-const DOC_KEYS: DocumentTabKey[] = ['progress', 'plan', 'req'];
 
 export function DetailDrawer({
   state,
@@ -96,70 +92,6 @@ export function DetailDrawer({
     archiveLabel = `project ${title}`;
     fullPath = project?.path ?? '';
   }
-
-  const renderTaskBody = (detail: TaskDetailResponse) => {
-    const { task, documents, artifacts } = detail;
-    const taskKey = `${detail.project.slug}:${detail.project.archived ? 1 : 0}:${task.slug}:${task.archived ? 1 : 0}`;
-    const availableTabs = DOC_KEYS.filter(key => documents[key] !== null);
-    const resolvedTab: DocumentTabKey = availableTabs.includes(activeDocTab)
-      ? activeDocTab
-      : (availableTabs[0] ?? 'progress');
-
-    return (
-      <div className="flex flex-col gap-4">
-        <WarningsBanner warnings={task.warnings} />
-
-        <ProgressMilestonesCard
-          key={taskKey}
-          progress={task.progress}
-          milestones={task.milestones}
-          checklist={task.checklist}
-        />
-
-        <HumanInTheLoopCard
-          key={`hitl:${taskKey}`}
-          humanInTheLoop={task.humanInTheLoop}
-          layout="stacked"
-        />
-
-        {artifacts.length > 0 && (
-          <section>
-            <h3 className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-wider text-kumo-subtle">
-              Sibling Artifacts
-            </h3>
-            <div className="flex flex-wrap gap-1.5">
-              {artifacts.map(artifact => (
-                <span
-                  key={artifact.name}
-                  className="rounded-md border border-kumo-line bg-kumo-recessed px-2 py-0.5 font-mono text-[11px] text-kumo-subtle"
-                >
-                  {artifact.name}
-                  {artifact.type === 'directory' ? '/' : ''}
-                </span>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <section>
-          <Tabs
-            variant="underline"
-            size="sm"
-            aria-label="Task documents"
-            tabs={DOC_KEYS.map(key => ({
-              value: key,
-              label: <span className="font-mono">{key}.md</span>,
-              disabled: documents[key] === null
-            }))}
-            value={resolvedTab}
-            onValueChange={val => onDocTabChange(val as DocumentTabKey)}
-            className="mb-3"
-          />
-          <MarkdownView content={documents[resolvedTab]} />
-        </section>
-      </div>
-    );
-  };
 
   return (
     <Dialog.Root
@@ -256,7 +188,12 @@ export function DetailDrawer({
             ) : state.error ? (
               <WarningsBanner title="Failed to load" warnings={[state.error]} />
             ) : state.kind === 'task' && state.detail ? (
-              renderTaskBody(state.detail)
+              <TaskDetailContent
+                detail={state.detail}
+                hitlLayout="stacked"
+                activeDocTab={activeDocTab}
+                onDocTabChange={onDocTabChange}
+              />
             ) : state.kind === 'project' && state.detail ? (
               <MarkdownView content={state.detail.agentsMd} />
             ) : null}

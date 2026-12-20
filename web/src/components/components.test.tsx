@@ -2,11 +2,14 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ArchiveIconButton } from './ArchiveButton';
+import { ChecklistCard } from './ChecklistCard';
 import { HumanInTheLoopCard } from './HumanInTheLoopCard';
 import { MarkdownView } from './MarkdownView';
 import { MilestoneList } from './MilestoneList';
 import { ProgressBar } from './ProgressBar';
 import { ProgressMilestonesCard } from './ProgressMilestonesCard';
+import { TaskDetailContent } from './TaskDetailContent';
+import { TaskDocumentsCard } from './TaskDocumentsCard';
 import { ThemeToggle } from './ThemeToggle';
 import { WarningsBanner } from './WarningsBanner';
 
@@ -145,10 +148,31 @@ describe('MarkdownView', () => {
     expect(unsafeLink).toHaveAttribute('href', '#');
     expect(unsafeLink).not.toHaveAttribute('target');
   });
+
+  it('renders strikethrough inline syntax', () => {
+    render(<MarkdownView content="Old ~~deprecated~~ text" />);
+    const del = screen.getByText('deprecated');
+    expect(del.tagName).toBe('DEL');
+  });
+
+  it('renders nested italic, bold, code, and relative non-core local file references', () => {
+    const { container } = render(
+      <MarkdownView content="*已完成（已 **Active**；`30.corporate`）* and [baseline.md](./baseline.md)" />
+    );
+    const em = container.querySelector('em');
+    expect(em).toBeInTheDocument();
+    expect(em?.querySelector('strong')).toHaveTextContent('Active');
+    expect(em?.querySelector('code')).toHaveTextContent('30.corporate');
+
+    const localRef = screen.getByText('baseline.md');
+    expect(localRef).toHaveClass('zest-local-ref');
+    expect(localRef).toHaveAttribute('title', './baseline.md');
+    expect(screen.queryByRole('link', { name: 'baseline.md' })).not.toBeInTheDocument();
+  });
 });
 
 describe('ProgressMilestonesCard', () => {
-  it('collapses by default and expands to show milestones and checklist count', async () => {
+  it('expands by default when milestones exist and collapses on click', async () => {
     const user = userEvent.setup();
     render(
       <ProgressMilestonesCard
@@ -157,33 +181,26 @@ describe('ProgressMilestonesCard', () => {
           { name: 'Phase 1', done: true },
           { name: 'Phase 2', done: false }
         ]}
-        checklist={{ done: 3, total: 4 }}
       />
     );
 
     expect(screen.getByText('71%')).toBeInTheDocument();
     expect(screen.getByText('1/2')).toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '71');
-    expect(screen.queryByText('Phase 1')).not.toBeInTheDocument();
-    expect(screen.queryByText('Checklist 3/4')).not.toBeInTheDocument();
+    expect(screen.getByText('Phase 1')).toBeInTheDocument();
+    expect(screen.getByText('Phase 2')).toBeInTheDocument();
+    expect(screen.queryByText(/Checklist/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /71%/i }));
-    expect(await screen.findByText('Phase 1')).toBeInTheDocument();
-    expect(screen.getByText('Phase 2')).toBeInTheDocument();
-    expect(screen.getByText('Checklist 3/4')).toBeInTheDocument();
+    expect(screen.queryByText('Phase 1')).not.toBeInTheDocument();
   });
 
-  it('handles null progress and empty milestones', () => {
-    render(
-      <ProgressMilestonesCard
-        progress={null}
-        milestones={[]}
-        checklist={{ done: 0, total: 0 }}
-      />
-    );
+  it('stays collapsed by default when milestones list is empty', () => {
+    render(<ProgressMilestonesCard progress={null} milestones={[]} />);
 
     expect(screen.getByText('—')).toBeInTheDocument();
     expect(screen.getByText('No milestones')).toBeInTheDocument();
+    expect(screen.queryByText('No milestones defined in frontmatter.')).not.toBeInTheDocument();
   });
 });
 
@@ -195,7 +212,8 @@ describe('HumanInTheLoopCard', () => {
     expect(screen.queryByText('Needs Action')).not.toBeInTheDocument();
   });
 
-  it('renders decisions and actions with markdown content and count badges', () => {
+  it('renders decisions and actions open by default and toggles collapse on click', async () => {
+    const user = userEvent.setup();
     render(
       <HumanInTheLoopCard
         humanInTheLoop={{
@@ -215,6 +233,13 @@ describe('HumanInTheLoopCard', () => {
     );
     expect(screen.getByText('prod')).toBeInTheDocument();
     expect(screen.getByText('ORBIT_BUILD_TOKEN')).toBeInTheDocument();
+
+    const trigger = screen.getByRole('button', { name: /Human in the Loop/i });
+    await user.click(trigger);
+    expect(screen.queryByRole('heading', { name: 'Needs Decision' })).not.toBeInTheDocument();
+
+    await user.click(trigger);
+    expect(await screen.findByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
   });
 
   it('renders only the non-empty section', () => {
@@ -230,5 +255,170 @@ describe('HumanInTheLoopCard', () => {
     expect(screen.getByText('1 Decision')).toBeInTheDocument();
     expect(screen.queryByText('Needs Action')).not.toBeInTheDocument();
     expect(screen.getByText('Pick rollout window.')).toBeInTheDocument();
+  });
+});
+
+describe('ChecklistCard', () => {
+  it('renders calm empty state when progress markdown has no checklist', () => {
+    render(<ChecklistCard progressMarkdown="# Task\n\nJust notes." />);
+    expect(screen.getByText('No checklist items')).toBeInTheDocument();
+  });
+
+  it('renders phased checklist open by default with rolled-up counts, special rows, and collapse toggle', async () => {
+    const user = userEvent.setup();
+    const md = [
+      '## Checklist',
+      '',
+      '### P0 · Prep',
+      '#### P0-a · Setup',
+      '- [x] **P0.1** Configure repo',
+      '  - [x] Nested check',
+      '- [ ] 🏁 **M1** Milestone reached',
+      '- [ ] 🚦 **G1** Wait for approval',
+      '- ~~P0.2~~ Cancelled note'
+    ].join('\n');
+
+    render(<ChecklistCard progressMarkdown={md} />);
+
+    expect(screen.getAllByText('2/4')).toHaveLength(3);
+    expect(screen.getByText('P0 · Prep')).toBeInTheDocument();
+    expect(screen.getByText('P0-a · Setup')).toBeInTheDocument();
+    expect(screen.getByText(/Configure repo/)).toBeInTheDocument();
+    expect(screen.getByText('Nested check')).toBeInTheDocument();
+    expect(screen.getByText(/Milestone reached/)).toBeInTheDocument();
+    expect(screen.getByText(/Wait for approval/)).toBeInTheDocument();
+    expect(screen.getByText('P0.2').tagName).toBe('DEL');
+
+    const trigger = screen.getByRole('button', { name: /Checklist/i });
+    await user.click(trigger);
+    expect(screen.queryByText(/Configure repo/)).not.toBeInTheDocument();
+  });
+});
+
+describe('TaskDocumentsCard and TaskDetailContent', () => {
+  it('keeps documents and sibling artifacts collapsed by default and expands to show tabs', async () => {
+    const user = userEvent.setup();
+    const onTabChange = vi.fn();
+
+    render(
+      <TaskDocumentsCard
+        documents={{ progress: '# Progress', plan: '# Plan', req: '# Req' }}
+        artifacts={[{ name: 'notes.md', type: 'file' }]}
+        activeTab="progress"
+        onTabChange={onTabChange}
+      />
+    );
+
+    expect(screen.queryByText('Progress')).not.toBeInTheDocument();
+    expect(screen.queryByText('notes.md')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Documents/i }));
+    expect(await screen.findByText('Progress')).toBeInTheDocument();
+    expect(screen.getByText('notes.md')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'plan.md' }));
+    expect(onTabChange).toHaveBeenCalledWith('plan');
+  });
+
+  it('orders all four task detail sections consistently with first three open and documents collapsed', () => {
+    const { container } = render(
+      <TaskDetailContent
+        detail={{
+          project: {
+            slug: 'alpha',
+            archived: false,
+            name: 'Project Alpha',
+            path: '/alpha',
+            repos: []
+          },
+          task: {
+            slug: 'demo',
+            projectSlug: 'alpha',
+            archived: false,
+            title: 'Demo Task',
+            path: '/alpha/tasks/demo',
+            files: { req: true, plan: true, progress: true },
+            progress: 50,
+            milestones: [{ name: 'M1', done: true }],
+            humanInTheLoop: { decisions: ['Approve deploy'], actions: [] },
+            checklist: { done: 1, total: 2 },
+            warnings: [],
+            updatedAt: '2026-12-20T09:00:00.000Z'
+          },
+          documents: {
+            progress: '## Checklist\n\n- [x] First step\n- [ ] Second step',
+            plan: '# Plan Doc',
+            req: '# Req Doc'
+          },
+          artifacts: []
+        }}
+        activeDocTab="progress"
+        onDocTabChange={vi.fn()}
+      />
+    );
+
+    const widgets = Array.from(container.querySelectorAll('[data-widget]')).map(el =>
+      el.getAttribute('data-widget')
+    );
+    expect(widgets).toEqual([
+      'progress-milestones',
+      'human-in-the-loop',
+      'checklist',
+      'documents'
+    ]);
+    expect(screen.getByText('M1')).toBeInTheDocument();
+    expect(screen.getByText('Approve deploy')).toBeInTheDocument();
+    expect(screen.getByText('First step')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'plan.md' })).not.toBeInTheDocument();
+  });
+
+  it('expands Documents and switches tabs when clicking a core task doc link inside ChecklistCard', async () => {
+    const user = userEvent.setup();
+    const onDocTabChange = vi.fn();
+
+    render(
+      <TaskDetailContent
+        detail={{
+          project: {
+            slug: 'alpha',
+            archived: false,
+            name: 'Project Alpha',
+            path: '/alpha',
+            repos: []
+          },
+          task: {
+            slug: 'demo',
+            projectSlug: 'alpha',
+            archived: false,
+            title: 'Demo Task',
+            path: '/alpha/tasks/demo',
+            files: { req: true, plan: true, progress: true },
+            progress: 50,
+            milestones: [{ name: 'M1', done: true }],
+            humanInTheLoop: { decisions: [], actions: [] },
+            checklist: { done: 1, total: 1 },
+            warnings: [],
+            updatedAt: '2026-12-20T09:00:00.000Z'
+          },
+          documents: {
+            progress: '## Checklist\n\n- [x] Review [plan.md](./plan.md) and [notes.md](./notes.md)',
+            plan: '# Plan Doc',
+            req: '# Req Doc'
+          },
+          artifacts: []
+        }}
+        activeDocTab="progress"
+        onDocTabChange={onDocTabChange}
+      />
+    );
+
+    expect(screen.queryByRole('tab', { name: 'plan.md' })).not.toBeInTheDocument();
+    const localRef = screen.getByText('notes.md');
+    expect(localRef).toHaveClass('zest-local-ref');
+    expect(localRef).toHaveAttribute('title', './notes.md');
+
+    await user.click(screen.getByRole('button', { name: 'plan.md' }));
+    expect(onDocTabChange).toHaveBeenCalledWith('plan');
+    expect(await screen.findByRole('tab', { name: 'plan.md' })).toBeInTheDocument();
   });
 });

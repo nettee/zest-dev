@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { parseInline, parseMarkdown, sanitizeUrl } from './markdown';
+import {
+  extractLocalPath,
+  parseInline,
+  parseMarkdown,
+  resolveTaskDocTab,
+  sanitizeUrl
+} from './markdown';
 
 describe('markdown parser', () => {
   it('sanitizes unsafe link URLs', () => {
@@ -75,5 +81,68 @@ describe('markdown parser', () => {
         external: false
       }
     ]);
+  });
+
+  it('parses strikethrough inline spans with nested formatting', () => {
+    const nodes = parseInline('Keep ~~removed `code`~~ active');
+    expect(nodes).toEqual([
+      { type: 'text', text: 'Keep ' },
+      {
+        type: 'del',
+        children: [
+          { type: 'text', text: 'removed ' },
+          { type: 'code', text: 'code' }
+        ]
+      },
+      { type: 'text', text: ' active' }
+    ]);
+  });
+
+  it('parses nested emphasis and ignores unmatched glob asterisks', () => {
+    const nested = parseInline('*已完成（已 **Active**；`30.corporate`）*');
+    expect(nested).toEqual([
+      {
+        type: 'em',
+        children: [
+          { type: 'text', text: '已完成（已 ' },
+          { type: 'strong', children: [{ type: 'text', text: 'Active' }] },
+          { type: 'text', text: '；' },
+          { type: 'code', text: '30.corporate' },
+          { type: 'text', text: '）' }
+        ]
+      }
+    ]);
+
+    const boldWithStarCode = parseInline('**match `*` glob**');
+    expect(boldWithStarCode).toEqual([
+      {
+        type: 'strong',
+        children: [
+          { type: 'text', text: 'match ' },
+          { type: 'code', text: '*' },
+          { type: 'text', text: ' glob' }
+        ]
+      }
+    ]);
+
+    const globs = parseInline('preview-* / s3-*');
+    expect(globs).toEqual([{ type: 'text', text: 'preview-* / s3-*' }]);
+  });
+
+  it('extracts relative local paths and resolves core task document tabs', () => {
+    expect(extractLocalPath('./req.md')).toBe('./req.md');
+    expect(extractLocalPath('../other/plan.md#sec')).toBe('../other/plan.md#sec');
+    expect(extractLocalPath('plan.md')).toBe('plan.md');
+    expect(extractLocalPath('docs/arch.md')).toBe('docs/arch.md');
+    expect(extractLocalPath('https://example.com')).toBeUndefined();
+    expect(extractLocalPath('javascript:alert(1)')).toBeUndefined();
+    expect(extractLocalPath('#section')).toBeUndefined();
+    expect(extractLocalPath('//cdn.example.com/a.js')).toBeUndefined();
+
+    expect(resolveTaskDocTab('./req.md')).toBe('req');
+    expect(resolveTaskDocTab('./plan.md#details')).toBe('plan');
+    expect(resolveTaskDocTab('progress.md')).toBe('progress');
+    expect(resolveTaskDocTab('./baseline.md')).toBeNull();
+    expect(resolveTaskDocTab('../../docs/arch.md')).toBeNull();
   });
 });

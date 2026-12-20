@@ -493,3 +493,117 @@ export function filterTasksTimeline(
     hasAnyMatch: activeGroups.length > 0 || archivedGroups.length > 0
   };
 }
+
+export interface OverviewHitlItem {
+  key: string;
+  project: ProjectItem;
+  task: TaskItem;
+  text: string;
+}
+
+export interface OverviewReadyReviewItem {
+  key: string;
+  project: ProjectItem;
+  task: TaskItem;
+}
+
+export interface OverviewHitlSummary {
+  decisions: OverviewHitlItem[];
+  actions: OverviewHitlItem[];
+  readyForReview: OverviewReadyReviewItem[];
+  hiddenByArchiveScope: boolean;
+  totalCount: number;
+}
+
+export function collectOverviewHitl(
+  projects: ProjectItem[],
+  filters: Pick<ProjectFilterState, 'search' | 'project' | 'archive'>
+): OverviewHitlSummary {
+  const selectedProject =
+    filters.project && filters.project !== ALL_PROJECTS_VALUE
+      ? filters.project
+      : '';
+
+  if (
+    filters.archive === 'archived' ||
+    (selectedProject && selectedProject.startsWith('archived:'))
+  ) {
+    return {
+      decisions: [],
+      actions: [],
+      readyForReview: [],
+      hiddenByArchiveScope: true,
+      totalCount: 0
+    };
+  }
+
+  const query = filters.search.trim().toLowerCase();
+  const candidates: Array<{ project: ProjectItem; task: TaskItem }> = [];
+
+  for (const project of projects) {
+    if (project.archived) continue;
+    const pKey = projectKey(project);
+    if (selectedProject && pKey !== selectedProject) continue;
+
+    for (const task of project.tasks) {
+      if (task.archived) continue;
+      if (!matchesSearch(project, task, query)) continue;
+      candidates.push({ project, task });
+    }
+  }
+
+  candidates.sort((a, b) => {
+    const timeDiff = timeMs(b.task.updatedAt) - timeMs(a.task.updatedAt);
+    if (timeDiff !== 0) return timeDiff;
+    const projectDiff = a.project.slug.localeCompare(b.project.slug);
+    if (projectDiff !== 0) return projectDiff;
+    return a.task.slug.localeCompare(b.task.slug);
+  });
+
+  const decisions: OverviewHitlItem[] = [];
+  const actions: OverviewHitlItem[] = [];
+  const readyForReview: OverviewReadyReviewItem[] = [];
+
+  for (const { project, task } of candidates) {
+    const taskDecisions = task.humanInTheLoop?.decisions ?? [];
+    const taskActions = task.humanInTheLoop?.actions ?? [];
+
+    taskDecisions.forEach((text, index) => {
+      decisions.push({
+        key: `d:${project.slug}:${task.slug}:${index}`,
+        project,
+        task,
+        text
+      });
+    });
+
+    taskActions.forEach((text, index) => {
+      actions.push({
+        key: `a:${project.slug}:${task.slug}:${index}`,
+        project,
+        task,
+        text
+      });
+    });
+
+    if (
+      taskDecisions.length === 0 &&
+      taskActions.length === 0 &&
+      task.progress === 100
+    ) {
+      readyForReview.push({
+        key: `r:${project.slug}:${task.slug}`,
+        project,
+        task
+      });
+    }
+  }
+
+  return {
+    decisions,
+    actions,
+    readyForReview,
+    hiddenByArchiveScope: false,
+    totalCount: decisions.length + actions.length + readyForReview.length
+  };
+}

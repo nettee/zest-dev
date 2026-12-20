@@ -2,22 +2,20 @@ import { Collapsible } from '@cloudflare/kumo/components/collapsible';
 import { Surface } from '@cloudflare/kumo/components/surface';
 import { CaretDownIcon, CheckCircleIcon, CircleIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import type { ChecklistCount, Milestone } from '../types/dashboard';
+import type { Milestone } from '../types/dashboard';
 import { MilestoneList } from './MilestoneList';
 import { ProgressBar } from './ProgressBar';
 
 export function ProgressMilestonesCard({
   progress,
   milestones,
-  checklist,
-  defaultOpen = false
+  defaultOpen
 }: {
   progress: number | null;
   milestones: Milestone[];
-  checklist: ChecklistCount;
   defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(defaultOpen ?? milestones.length > 0);
   const msDone = milestones.filter(m => m.done).length;
   const msTotal = milestones.length;
   const isComplete = progress !== null && progress >= 100;
@@ -103,11 +101,6 @@ export function ProgressMilestonesCard({
             <span className="text-[11px] font-semibold uppercase tracking-wider">
               Milestones{msTotal > 0 ? ` · ${msDone}/${msTotal}` : ''}
             </span>
-            {checklist.total > 0 && (
-              <span>
-                Checklist {checklist.done}/{checklist.total}
-              </span>
-            )}
           </div>
           <MilestoneList milestones={milestones} />
         </Collapsible.Panel>

@@ -3,6 +3,7 @@ import type { ProjectItem, TaskItem } from '../types/dashboard';
 import {
   ALL_PROJECTS_VALUE,
   classifyTimeGroup,
+  collectOverviewHitl,
   filterProjects,
   filterTasksTimeline,
   matchesSearch,
@@ -481,6 +482,140 @@ describe('filters', () => {
       expect(run('progress-asc')).toEqual(['alpha:low', 'alpha:same', 'zeta:same', 'zeta:high']);
       expect(run('updated-desc')).toEqual(['alpha:low', 'alpha:same', 'zeta:same', 'zeta:high']);
       expect(run('name-asc')).toEqual(['zeta:high', 'alpha:low', 'alpha:same', 'zeta:same']);
+    });
+  });
+
+  describe('collectOverviewHitl', () => {
+    it('aggregates waiting decisions/actions and ready-for-review tasks sorted by recency while excluding archived', () => {
+      const projects = [
+        makeProject({
+          slug: 'alpha',
+          name: 'Alpha',
+          tasks: [
+            makeTask({
+              slug: 'done-clean-old',
+              projectSlug: 'alpha',
+              title: 'Clean Done Old',
+              progress: 100,
+              updatedAt: '2026-12-20T08:00:00.000Z'
+            }),
+            makeTask({
+              slug: 'done-with-hitl',
+              projectSlug: 'alpha',
+              title: 'Done With Gate',
+              progress: 100,
+              humanInTheLoop: {
+                decisions: ['Confirm final cutover'],
+                actions: []
+              },
+              updatedAt: '2026-12-20T12:00:00.000Z'
+            }),
+            makeTask({
+              slug: 'arch-hitl',
+              projectSlug: 'alpha',
+              archived: true,
+              progress: 100,
+              humanInTheLoop: {
+                decisions: ['Ignored archived decision'],
+                actions: ['Ignored archived action']
+              },
+              updatedAt: '2026-12-20T15:00:00.000Z'
+            })
+          ]
+        }),
+        makeProject({
+          slug: 'beta',
+          name: 'Beta',
+          tasks: [
+            makeTask({
+              slug: 'needs-ops',
+              projectSlug: 'beta',
+              title: 'Needs Ops',
+              progress: 45,
+              humanInTheLoop: {
+                decisions: ['Pick rollout window'],
+                actions: ['Rotate build token', 'Verify DNS']
+              },
+              updatedAt: '2026-12-20T14:00:00.000Z'
+            }),
+            makeTask({
+              slug: 'done-clean-new',
+              projectSlug: 'beta',
+              title: 'Clean Done New',
+              progress: 100,
+              updatedAt: '2026-12-20T13:00:00.000Z'
+            })
+          ]
+        }),
+        makeProject({
+          slug: 'legacy',
+          name: 'Legacy',
+          archived: true,
+          tasks: [
+            makeTask({
+              slug: 'legacy-done',
+              projectSlug: 'legacy',
+              archived: false,
+              progress: 100,
+              humanInTheLoop: { decisions: ['Legacy decision'], actions: [] },
+              updatedAt: '2026-12-20T16:00:00.000Z'
+            })
+          ]
+        })
+      ];
+
+      const all = collectOverviewHitl(projects, {
+        search: '',
+        project: ALL_PROJECTS_VALUE,
+        archive: 'all'
+      });
+      expect(all.hiddenByArchiveScope).toBe(false);
+      expect(all.decisions.map(d => d.text)).toEqual([
+        'Pick rollout window',
+        'Confirm final cutover'
+      ]);
+      expect(all.actions.map(a => a.text)).toEqual([
+        'Rotate build token',
+        'Verify DNS'
+      ]);
+      expect(all.readyForReview.map(r => r.task.slug)).toEqual([
+        'done-clean-new',
+        'done-clean-old'
+      ]);
+      expect(all.totalCount).toBe(6);
+
+      const byProject = collectOverviewHitl(projects, {
+        search: '',
+        project: 'active:beta',
+        archive: 'active'
+      });
+      expect(byProject.decisions.map(d => d.task.slug)).toEqual(['needs-ops']);
+      expect(byProject.readyForReview.map(r => r.task.slug)).toEqual(['done-clean-new']);
+
+      const bySearch = collectOverviewHitl(projects, {
+        search: 'rotate build token',
+        project: ALL_PROJECTS_VALUE,
+        archive: 'all'
+      });
+      expect(bySearch.decisions.map(d => d.task.slug)).toEqual(['needs-ops']);
+      expect(bySearch.actions).toHaveLength(2);
+      expect(bySearch.readyForReview).toHaveLength(0);
+
+      const archivedScope = collectOverviewHitl(projects, {
+        search: '',
+        project: ALL_PROJECTS_VALUE,
+        archive: 'archived'
+      });
+      expect(archivedScope.hiddenByArchiveScope).toBe(true);
+      expect(archivedScope.totalCount).toBe(0);
+
+      const archivedProject = collectOverviewHitl(projects, {
+        search: '',
+        project: 'archived:legacy',
+        archive: 'all'
+      });
+      expect(archivedProject.hiddenByArchiveScope).toBe(true);
+      expect(archivedProject.totalCount).toBe(0);
     });
   });
 });
