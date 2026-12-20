@@ -55,12 +55,17 @@ milestones:
     done: true
   - name: Milestone two
     done: false
+human_in_the_loop:
+  decisions:
+    - "**H1** Choose deployment domain (`a.example.com` vs `b.example.com`)"
+  actions:
+    - "**H2** Review and merge [org/repo#123](https://example.com/org/repo/pulls/123)"
 ---
 ```
 
 - `progress`: integer `0`–`100` representing estimated share of total effort completed—base it on overall workload rather than milestone or checklist counts. When not estimating effort, falling back to the completed checklist item ratio is acceptable; never compute `progress` from milestone counts, since milestones are typically sparse.
 - `milestones`: ordered list of `{ name, done }` entries; keep in sync with checklist milestones (`🏁 M`).
-- `human_in_the_loop` *(optional)*: mapping with optional `decisions` (待拍板/待决策) and `actions` (待人工处理) lists, each entry a concise Markdown string. Remove entries once resolved.
+- `human_in_the_loop` *(optional, omit when empty)*: mapping with optional `decisions` (待拍板/待决策) and `actions` (待人工处理) lists, each entry a concise Markdown string prefixed with a sequential ID (`H1`, `H2`, …—unique across `decisions` and `actions`, without renumbering remaining items when earlier ones are resolved; quote strings containing `:`, `[...]`, or leading `*`). Whenever you ask the user for a decision, approval/authorization, login, PR review/merge, or manual action, add it to frontmatter `human_in_the_loop` at the same time and remove it once resolved. The dashboard reads `human_in_the_loop` exclusively from YAML frontmatter—never record HITL items only in a Markdown body section or table.
 - Update frontmatter whenever completion, milestones, or human-in-the-loop items change.
 
 Keep the body short and scannable:
