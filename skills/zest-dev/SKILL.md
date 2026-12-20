@@ -58,7 +58,7 @@ milestones:
 ---
 ```
 
-- `progress`: integer `0`–`100` representing overall completion.
+- `progress`: integer `0`–`100` representing estimated share of total effort completed—base it on overall workload rather than milestone or checklist counts. When not estimating effort, falling back to the completed checklist item ratio is acceptable; never compute `progress` from milestone counts, since milestones are typically sparse.
 - `milestones`: ordered list of `{ name, done }` entries; keep in sync with checklist milestones (`🏁 M`).
 - `human_in_the_loop` *(optional)*: mapping with optional `decisions` (待拍板/待决策) and `actions` (待人工处理) lists, each entry a concise Markdown string. Remove entries once resolved.
 - Update frontmatter whenever completion, milestones, or human-in-the-loop items change.
