@@ -609,7 +609,6 @@ export function OverviewPage({
               summary={overviewHitl}
               hasFilter={hasHitlFilter}
               now={referenceNow}
-              busyKeys={busyKeys}
               onSelectTask={(project: ProjectItem, task: TaskItem) =>
                 void openTaskDrawer(
                   project.slug,
@@ -617,16 +616,6 @@ export function OverviewPage({
                   Boolean(task.archived),
                   Boolean(project.archived)
                 )
-              }
-              onToggleTaskArchive={(project: ProjectItem, task: TaskItem) =>
-                void performArchive({
-                  action: 'archive',
-                  type: 'task',
-                  projectSlug: project.slug,
-                  taskSlug: task.slug,
-                  projectArchived: Boolean(project.archived),
-                  label: task.title
-                })
               }
             />
           )}

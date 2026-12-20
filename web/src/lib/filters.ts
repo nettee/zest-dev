@@ -501,16 +501,9 @@ export interface OverviewHitlItem {
   text: string;
 }
 
-export interface OverviewReadyReviewItem {
-  key: string;
-  project: ProjectItem;
-  task: TaskItem;
-}
-
 export interface OverviewHitlSummary {
   decisions: OverviewHitlItem[];
   actions: OverviewHitlItem[];
-  readyForReview: OverviewReadyReviewItem[];
   hiddenByArchiveScope: boolean;
   totalCount: number;
 }
@@ -531,7 +524,6 @@ export function collectOverviewHitl(
     return {
       decisions: [],
       actions: [],
-      readyForReview: [],
       hiddenByArchiveScope: true,
       totalCount: 0
     };
@@ -562,7 +554,6 @@ export function collectOverviewHitl(
 
   const decisions: OverviewHitlItem[] = [];
   const actions: OverviewHitlItem[] = [];
-  const readyForReview: OverviewReadyReviewItem[] = [];
 
   for (const { project, task } of candidates) {
     const taskDecisions = task.humanInTheLoop?.decisions ?? [];
@@ -585,25 +576,12 @@ export function collectOverviewHitl(
         text
       });
     });
-
-    if (
-      taskDecisions.length === 0 &&
-      taskActions.length === 0 &&
-      task.progress === 100
-    ) {
-      readyForReview.push({
-        key: `r:${project.slug}:${task.slug}`,
-        project,
-        task
-      });
-    }
   }
 
   return {
     decisions,
     actions,
-    readyForReview,
     hiddenByArchiveScope: false,
-    totalCount: decisions.length + actions.length + readyForReview.length
+    totalCount: decisions.length + actions.length
   };
 }

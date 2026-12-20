@@ -486,7 +486,7 @@ describe('filters', () => {
   });
 
   describe('collectOverviewHitl', () => {
-    it('aggregates waiting decisions/actions and ready-for-review tasks sorted by recency while excluding archived', () => {
+    it('aggregates only waiting decisions and actions sorted by recency while excluding archived and 100% clean tasks', () => {
       const projects = [
         makeProject({
           slug: 'alpha',
@@ -578,11 +578,7 @@ describe('filters', () => {
         'Rotate build token',
         'Verify DNS'
       ]);
-      expect(all.readyForReview.map(r => r.task.slug)).toEqual([
-        'done-clean-new',
-        'done-clean-old'
-      ]);
-      expect(all.totalCount).toBe(6);
+      expect(all.totalCount).toBe(4);
 
       const byProject = collectOverviewHitl(projects, {
         search: '',
@@ -590,7 +586,8 @@ describe('filters', () => {
         archive: 'active'
       });
       expect(byProject.decisions.map(d => d.task.slug)).toEqual(['needs-ops']);
-      expect(byProject.readyForReview.map(r => r.task.slug)).toEqual(['done-clean-new']);
+      expect(byProject.actions).toHaveLength(2);
+      expect(byProject.totalCount).toBe(3);
 
       const bySearch = collectOverviewHitl(projects, {
         search: 'rotate build token',
@@ -599,7 +596,7 @@ describe('filters', () => {
       });
       expect(bySearch.decisions.map(d => d.task.slug)).toEqual(['needs-ops']);
       expect(bySearch.actions).toHaveLength(2);
-      expect(bySearch.readyForReview).toHaveLength(0);
+      expect(bySearch.totalCount).toBe(3);
 
       const archivedScope = collectOverviewHitl(projects, {
         search: '',

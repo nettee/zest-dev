@@ -159,9 +159,7 @@ describe('OverviewPage', () => {
     expect(await screen.findByText('Project Alpha')).toBeInTheDocument();
     expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Workspace summary' })).not.toBeInTheDocument();
-    expect(
-      screen.getByText('All clear — no items waiting on you or ready for review')
-    ).toBeInTheDocument();
+    expect(screen.getByText('No pending decisions or actions')).toBeInTheDocument();
     expect(screen.queryByText('Legacy Project')).not.toBeInTheDocument();
 
     const archivedSectionBtn = screen.getByRole('button', { name: /Archived Projects/i });
@@ -172,7 +170,7 @@ describe('OverviewPage', () => {
     expect(screen.getByText('Legacy Project')).toBeInTheDocument();
   });
 
-  it('aggregates cross-project HITL and Ready for Review items, opens drawer, archives, and toggles collapse', async () => {
+  it('aggregates cross-project HITL decisions and actions, excludes 100% clean tasks, opens drawer, and toggles collapse', async () => {
     const user = userEvent.setup();
     const overview = makeOverview();
     overview.projects[0].tasks.push(
@@ -209,7 +207,7 @@ describe('OverviewPage', () => {
       }
     );
 
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/overview') {
         return Promise.resolve(jsonResponse(overview));
@@ -222,21 +220,6 @@ describe('OverviewPage', () => {
           })
         );
       }
-      if (url === '/api/archive' && init?.method === 'POST') {
-        return Promise.resolve(
-          jsonResponse({
-            ok: true,
-            action: 'archive',
-            type: 'task',
-            slug: 'ready-task',
-            project: 'alpha',
-            task: 'ready-task',
-            from: '/a',
-            to: '/b',
-            dryRun: false
-          })
-        );
-      }
       return Promise.resolve(jsonResponse({ error: `Unexpected ${url}` }, 500));
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -246,31 +229,12 @@ describe('OverviewPage', () => {
     const hitlRegion = await screen.findByRole('region', { name: 'Human in the Loop' });
     expect(within(hitlRegion).getByText('1 Decision')).toBeInTheDocument();
     expect(within(hitlRegion).getByText('1 Action')).toBeInTheDocument();
-    expect(within(hitlRegion).getByText('1 Ready for Review')).toBeInTheDocument();
     expect(within(hitlRegion).getByText('Approve canary window')).toBeInTheDocument();
     expect(within(hitlRegion).getByText('BUILD_TOKEN')).toBeInTheDocument();
-    expect(within(hitlRegion).getByText('Finished Migration')).toBeInTheDocument();
+    expect(within(hitlRegion).queryByText('Ready for Review')).not.toBeInTheDocument();
+    expect(within(hitlRegion).queryByText('Finished Migration')).not.toBeInTheDocument();
 
-    // Archive directly from Ready for Review card
-    await user.click(
-      within(hitlRegion).getByRole('button', {
-        name: 'Archive task Finished Migration (alpha)'
-      })
-    );
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/archive', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'task',
-          project: 'alpha',
-          task: 'ready-task',
-          projectArchived: false
-        })
-      });
-    });
-
-    // Clicking a Waiting on You item opens the task detail drawer
+    // Clicking a HITL item opens the task detail drawer
     const decisionBtns = within(hitlRegion).getAllByRole('button', { name: /Release Gate/i });
     await user.click(decisionBtns[0]);
     const dialog = await screen.findByRole('dialog', { name: 'Release Gate' });
