@@ -322,10 +322,13 @@ describe('OverviewPage', () => {
     expect(await screen.findByText('Progress Doc')).toBeInTheDocument();
     expect(screen.getByText('notes.md')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Close drawer (Esc)' }));
-
-    const archiveButtons = screen.getAllByRole('button', { name: /Archive task Setup CI Gates/i });
-    await user.click(archiveButtons[0]);
+    const dialog = screen.getByRole('dialog', { name: 'Setup CI Gates' });
+    expect(
+      within(dialog).queryByRole('button', { name: /Archive task Setup CI Gates/i })
+    ).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Task actions' }));
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/archive', expect.anything());
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive task' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith('/api/archive', {
@@ -338,6 +341,18 @@ describe('OverviewPage', () => {
           projectArchived: false
         })
       });
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Close drawer (Esc)' }));
+
+    const archiveButtons = screen.getAllByRole('button', { name: /Archive task Setup CI Gates/i });
+    await user.click(archiveButtons[0]);
+
+    await waitFor(() => {
+      const archiveCalls = fetchMock.mock.calls.filter(
+        call => String(call[0]) === '/api/archive'
+      );
+      expect(archiveCalls).toHaveLength(2);
     });
 
     const overviewCalls = fetchMock.mock.calls.filter(call => String(call[0]) === '/api/overview');

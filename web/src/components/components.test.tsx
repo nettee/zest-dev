@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { ArchiveIconButton } from './ArchiveButton';
+import { ArchiveActionMenu, ArchiveIconButton } from './ArchiveButton';
 import { ChecklistCard } from './ChecklistCard';
 import { HumanInTheLoopCard } from './HumanInTheLoopCard';
 import { MarkdownView } from './MarkdownView';
@@ -100,6 +100,36 @@ describe('ArchiveIconButton', () => {
     const restoreBtn = screen.getByRole('button', { name: 'Unarchive task Demo' });
     expect(restoreBtn).toHaveAttribute('aria-disabled', 'true');
     expect(restoreBtn).toHaveAttribute('aria-busy', 'true');
+  });
+});
+
+describe('ArchiveActionMenu', () => {
+  it('opens menu before firing archive action, supports unarchive project, and disables when busy', async () => {
+    const user = userEvent.setup();
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <ArchiveActionMenu archived={false} entityType="task" onToggle={onToggle} />
+    );
+
+    const taskTrigger = screen.getByRole('button', { name: 'Task actions' });
+    await user.click(taskTrigger);
+    expect(onToggle).not.toHaveBeenCalled();
+
+    const archiveItem = await screen.findByRole('menuitem', { name: 'Archive task' });
+    await user.click(archiveItem);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+
+    rerender(<ArchiveActionMenu archived={true} entityType="project" onToggle={onToggle} />);
+    const projectTrigger = screen.getByRole('button', { name: 'Project actions' });
+    await user.click(projectTrigger);
+    expect(await screen.findByRole('menuitem', { name: 'Unarchive project' })).toBeInTheDocument();
+
+    rerender(
+      <ArchiveActionMenu archived={true} entityType="project" busy={true} onToggle={onToggle} />
+    );
+    const busyTrigger = screen.getByRole('button', { name: 'Project actions' });
+    expect(busyTrigger).toHaveAttribute('aria-disabled', 'true');
+    expect(busyTrigger).toHaveAttribute('aria-busy', 'true');
   });
 });
 

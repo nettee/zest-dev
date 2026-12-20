@@ -11,7 +11,7 @@ import type {
   ProjectDetailResponse,
   TaskDetailResponse
 } from '../../types/dashboard';
-import { ArchiveIconButton } from '../ArchiveButton';
+import { ArchiveActionMenu } from '../ArchiveButton';
 import { MarkdownView } from '../MarkdownView';
 import { TaskDetailContent } from '../TaskDetailContent';
 import { WarningsBanner } from '../WarningsBanner';
@@ -59,7 +59,6 @@ export function DetailDrawer({
   let title = '';
   let isArchived = false;
   let canShowArchive = false;
-  let archiveLabel = '';
   let fullPath = '';
   let updatedAt: string | null = null;
   let standaloneHref: string | null = null;
@@ -74,7 +73,6 @@ export function DetailDrawer({
     }${state.taskSlug}`;
     title = task?.title ?? state.taskSlug;
     canShowArchive = Boolean(state.detail);
-    archiveLabel = `task ${title}`;
     fullPath = task?.path ?? '';
     updatedAt = task?.updatedAt ?? null;
     standaloneHref = buildTaskUrl(
@@ -89,7 +87,6 @@ export function DetailDrawer({
     kicker = isArchived ? `archived/${state.projectSlug}` : state.projectSlug;
     title = project?.name ?? 'AGENTS.md';
     canShowArchive = Boolean(state.detail) && state.canArchive;
-    archiveLabel = `project ${title}`;
     fullPath = project?.path ?? '';
   }
 
@@ -154,12 +151,13 @@ export function DetailDrawer({
 
             <div className="flex shrink-0 items-center gap-1">
               {canShowArchive && (
-                <ArchiveIconButton
+                <ArchiveActionMenu
                   archived={isArchived}
-                  label={archiveLabel}
+                  entityType={state.kind === 'project' ? 'project' : 'task'}
                   busy={archiveBusy}
+                  variant="ghost"
                   size="sm"
-                  onClick={onToggleArchive}
+                  onToggle={onToggleArchive}
                 />
               )}
               <Dialog.Close
