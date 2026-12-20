@@ -14,17 +14,24 @@
         <div id="task-breadcrumb" class="task-view-breadcrumb"></div>
       </div>
       <div class="task-view-actions">
-        <button id="live-btn" class="btn btn-xs task-view-live active" type="button" title="Toggle 5s auto-refresh">
-          <span class="live-dot" aria-hidden="true"></span>Live
-        </button>
-        <button id="refresh-btn" class="btn btn-secondary btn-xs" type="button" title="Refresh (r)">Refresh</button>
-        <button id="theme-btn" class="btn btn-ghost btn-xs" type="button" title="Toggle theme">Dark</button>
+        <button id="theme-btn" class="btn btn-icon" type="button" title="Switch to dark mode" aria-label="Switch to dark mode"></button>
       </div>
     </header>
 
     <div class="task-view-title-block">
       <h1 id="task-title" class="task-view-title">Loading…</h1>
-      <div id="task-meta" class="task-view-meta"></div>
+      <div class="task-view-sync-bar">
+        <span id="task-meta" class="task-view-meta"></span>
+        <button id="live-btn" class="btn btn-xs task-view-live active" type="button" title="Toggle 30s auto-refresh">
+          <span class="live-dot" aria-hidden="true"></span>Live
+        </button>
+        <button id="refresh-btn" class="btn btn-icon" type="button" title="Refresh (r)" aria-label="Refresh">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+      </div>
     </div>
 
     <div id="task-warnings"></div>
