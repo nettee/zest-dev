@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zest Dev Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-main">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">Z</span>
+          <div>
+            <h1>Zest Dev Dashboard</h1>
+            <div id="roots-list" class="roots-list"></div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="updated-stamp" class="muted-text"></span>
+          <button id="refresh-btn" class="btn btn-secondary" type="button" title="Refresh (r)">Refresh</button>
+          <button id="theme-btn" class="btn btn-ghost" type="button" title="Toggle theme">Dark</button>
+        </div>
+      </div>
+
+      <section class="summary-grid" aria-label="Workspace summary">
+        <article class="metric-card">
+          <span class="metric-label">Projects</span>
+          <strong id="metric-projects" class="metric-value">—</strong>
+          <span id="metric-projects-sub" class="metric-sub"></span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Active Tasks</span>
+          <strong id="metric-tasks" class="metric-value">—</strong>
+          <span id="metric-tasks-sub" class="metric-sub"></span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Average Progress</span>
+          <strong id="metric-progress" class="metric-value">—</strong>
+          <div class="progress-track metric-track">
+            <div id="metric-progress-bar" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Milestones Done</span>
+          <strong id="metric-milestones" class="metric-value">—</strong>
+          <span id="metric-milestones-sub" class="metric-sub"></span>
+        </article>
+      </section>
+    </header>
+
+    <section class="toolbar" aria-label="Search and filters">
+      <div class="search-wrap">
+        <input
+          id="search-input"
+          class="search-input"
+          type="search"
+          placeholder="Search projects, tasks, milestones, repos…  (/)"
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="toolbar-controls">
+        <select id="project-select" class="select-input" aria-label="Filter by project">
+          <option value="">All Projects</option>
+        </select>
+
+        <div class="pill-group" role="group" aria-label="Archive scope">
+          <button class="pill active" type="button" data-archive="active">Active</button>
+          <button class="pill" type="button" data-archive="all">All</button>
+          <button class="pill" type="button" data-archive="archived">Archived</button>
+        </div>
+
+        <div class="pill-group" role="group" aria-label="Task status">
+          <button class="pill active" type="button" data-status="all">All</button>
+          <button class="pill" type="button" data-status="in-progress">In Progress</button>
+          <button class="pill" type="button" data-status="completed">Completed</button>
+          <button class="pill" type="button" data-status="not-started">Not Started</button>
+          <button class="pill" type="button" data-status="warning">Needs Alignment</button>
+        </div>
+
+        <select id="sort-select" class="select-input" aria-label="Sort tasks">
+          <option value="default">Sort: Project</option>
+          <option value="progress-desc">Progress ↓</option>
+          <option value="progress-asc">Progress ↑</option>
+          <option value="updated-desc">Recently Updated</option>
+        </select>
+      </div>
+    </section>
+
+    <main id="content" class="content">
+      <div class="empty-state">Loading workspace…</div>
+    </main>
+  </div>
+
+  <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+  <aside id="detail-drawer" class="detail-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-header">
+      <div class="drawer-title-group">
+        <div id="drawer-kicker" class="drawer-kicker"></div>
+        <h2 id="drawer-title" class="drawer-title"></h2>
+        <div id="drawer-meta" class="drawer-meta"></div>
+      </div>
+      <button id="drawer-close" class="btn btn-ghost drawer-close" type="button" aria-label="Close (Esc)">✕</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <script src="/app.js"></script>
+</body>
+</html>
