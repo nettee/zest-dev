@@ -98,6 +98,21 @@ The `zest-dev` CLI manages spec files. Use it to inspect and update specs outsid
 | `zest-dev dump <spec-id\|path\|active> [--dry-run]` | Archive a directory Spec or standalone dated Markdown record as an issue representation or GitHub issue |
 | `zest-dev load [issue] [--from-file <path>]` | Reconstruct a spec from an issue representation or GitHub issue |
 
+### Dashboard Configuration
+
+Create `~/.zest-dev/config.toml` to configure default dashboard settings (so `zest-dev dashboard` can run without arguments):
+
+```toml
+[dashboard]
+roots = [
+  "~/projects/workspace",
+]
+host = "127.0.0.1"
+port = 4177
+```
+
+Explicit CLI arguments (`[roots...]`, `--host`, `--port`) override values from `config.toml`. Defaults apply when neither is set (`roots = [cwd]`, `host = "127.0.0.1"`, `port = 4177`).
+
 ### Issue Spec Representation Compatibility
 
 Issue Spec Representation evolves without making existing archives unreadable:

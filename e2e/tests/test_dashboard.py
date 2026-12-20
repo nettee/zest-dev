@@ -5,6 +5,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from conftest import isolated_global_env
+
 
 def _write_file(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -189,3 +191,70 @@ def test_dashboard_http_server(cli, tmp_path):
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait(timeout=5)
+
+
+def test_dashboard_reads_toml_config_and_allows_cli_override(cli, tmp_path):
+    env = isolated_global_env(tmp_path)
+    fake_home = Path(env["HOME"])
+    ws = _build_fixture_workspace(fake_home)
+    other_ws = tmp_path / "other"
+    other_ws.mkdir()
+    _write_file(other_ws / "solo" / "AGENTS.md", "# Solo\n")
+    (other_ws / "solo" / "tasks").mkdir(parents=True)
+
+    cfg_path = fake_home / ".zest-dev" / "config.toml"
+    _write_file(
+        cfg_path,
+        """# Zest Dev config
+[dashboard]
+roots = [
+  "~/workspace", # inline comment with trailing comma
+]
+host = "127.0.0.1"
+port = 0
+""",
+    )
+
+    # No positional args -> reads ~/workspace from config.toml
+    data = json.loads(cli.ok("dashboard", "--json", env=env))
+    assert data["summary"]["projectCount"] == 2
+    assert data["roots"] == [str(ws.resolve())]
+
+    # Server starts using config host/port (ephemeral 0) and logs config path
+    proc = subprocess.Popen(
+        [*cli.command, "dashboard"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={**__import__("os").environ, **env},
+    )
+    try:
+        startup_lines = [proc.stdout.readline().strip(), proc.stdout.readline().strip()]
+        assert any("http://127.0.0.1:" in line for line in startup_lines), startup_lines
+        assert any(f"Using config: {cfg_path}" in line for line in startup_lines), startup_lines
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+
+    # Explicit CLI root overrides configured roots
+    override_data = json.loads(cli.ok("dashboard", str(other_ws), "--json", env=env))
+    assert override_data["summary"]["projectCount"] == 1
+    assert override_data["projects"][0]["slug"] == "solo"
+
+
+def test_dashboard_rejects_invalid_toml_config(cli, tmp_path):
+    env = isolated_global_env(tmp_path)
+    fake_home = Path(env["HOME"])
+    cfg_path = fake_home / ".zest-dev" / "config.toml"
+
+    _write_file(cfg_path, "[dashboard\nroots = []\n")
+    err = cli.fail("dashboard", "--json", env=env)
+    assert "Failed to parse config" in err
+
+    _write_file(cfg_path, '[dashboard]\nroots = "not-an-array"\n')
+    err = cli.fail("dashboard", "--json", env=env)
+    assert "Invalid dashboard.roots" in err
