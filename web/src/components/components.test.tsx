@@ -236,7 +236,13 @@ describe('ProgressMilestonesCard', () => {
 
 describe('HumanInTheLoopCard', () => {
   it('renders calm empty state when there are no decisions or actions', () => {
-    render(<HumanInTheLoopCard humanInTheLoop={{ decisions: [], actions: [] }} />);
+    const { container } = render(
+      <HumanInTheLoopCard humanInTheLoop={{ decisions: [], actions: [] }} />
+    );
+    expect(container.querySelector('[data-widget="human-in-the-loop"]')).toHaveAttribute(
+      'data-tone',
+      'clear'
+    );
     expect(screen.getByText('No pending decisions or actions')).toBeInTheDocument();
     expect(screen.queryByText('Needs Decision')).not.toBeInTheDocument();
     expect(screen.queryByText('Needs Action')).not.toBeInTheDocument();
@@ -244,7 +250,7 @@ describe('HumanInTheLoopCard', () => {
 
   it('renders decisions and actions open by default and toggles collapse on click', async () => {
     const user = userEvent.setup();
-    render(
+    const { container } = render(
       <HumanInTheLoopCard
         humanInTheLoop={{
           decisions: ['Approve [PR #2094](https://example.com/pr/2094) for `prod`.'],
@@ -253,6 +259,10 @@ describe('HumanInTheLoopCard', () => {
       />
     );
 
+    expect(container.querySelector('[data-widget="human-in-the-loop"]')).toHaveAttribute(
+      'data-tone',
+      'warning'
+    );
     expect(screen.getByText('1 Decision')).toBeInTheDocument();
     expect(screen.getByText('1 Action')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
@@ -272,8 +282,8 @@ describe('HumanInTheLoopCard', () => {
     expect(await screen.findByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
   });
 
-  it('renders only the non-empty section', () => {
-    render(
+  it('renders only the non-empty section with action-only info tone', () => {
+    const { rerender, container } = render(
       <HumanInTheLoopCard
         humanInTheLoop={{
           decisions: ['Pick rollout window.'],
@@ -282,9 +292,30 @@ describe('HumanInTheLoopCard', () => {
       />
     );
 
+    expect(container.querySelector('[data-widget="human-in-the-loop"]')).toHaveAttribute(
+      'data-tone',
+      'warning'
+    );
     expect(screen.getByText('1 Decision')).toBeInTheDocument();
     expect(screen.queryByText('Needs Action')).not.toBeInTheDocument();
     expect(screen.getByText('Pick rollout window.')).toBeInTheDocument();
+
+    rerender(
+      <HumanInTheLoopCard
+        humanInTheLoop={{
+          decisions: [],
+          actions: ['Merge PR #2340.']
+        }}
+      />
+    );
+
+    expect(container.querySelector('[data-widget="human-in-the-loop"]')).toHaveAttribute(
+      'data-tone',
+      'info'
+    );
+    expect(screen.getByText('1 Action')).toBeInTheDocument();
+    expect(screen.queryByText('Needs Decision')).not.toBeInTheDocument();
+    expect(screen.getByText('Merge PR #2340.')).toBeInTheDocument();
   });
 });
 

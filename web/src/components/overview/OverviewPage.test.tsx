@@ -159,6 +159,11 @@ describe('OverviewPage', () => {
     expect(await screen.findByText('Project Alpha')).toBeInTheDocument();
     expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Workspace summary' })).not.toBeInTheDocument();
+    const hitlRegion = screen.getByRole('region', { name: 'Human in the Loop' });
+    expect(hitlRegion.querySelector('[data-widget="overview-hitl"]')).toHaveAttribute(
+      'data-tone',
+      'clear'
+    );
     expect(screen.getByText('No pending decisions or actions')).toBeInTheDocument();
     expect(screen.queryByText('Legacy Project')).not.toBeInTheDocument();
 
@@ -227,6 +232,10 @@ describe('OverviewPage', () => {
     renderOverviewPage();
 
     const hitlRegion = await screen.findByRole('region', { name: 'Human in the Loop' });
+    expect(hitlRegion.querySelector('[data-widget="overview-hitl"]')).toHaveAttribute(
+      'data-tone',
+      'warning'
+    );
     expect(within(hitlRegion).getByText('1 Decision')).toBeInTheDocument();
     expect(within(hitlRegion).getByText('1 Action')).toBeInTheDocument();
     expect(within(hitlRegion).getByText('Approve canary window')).toBeInTheDocument();
@@ -247,6 +256,25 @@ describe('OverviewPage', () => {
     expect(within(hitlRegion).queryByText('Approve canary window')).not.toBeInTheDocument();
     await user.click(toggleBtn);
     expect(await within(hitlRegion).findByText('Approve canary window')).toBeInTheDocument();
+  });
+
+  it('uses info tone on overview HITL panel when only actions are pending', async () => {
+    const overview = makeOverview();
+    overview.projects[0].tasks[0].humanInTheLoop = {
+      decisions: [],
+      actions: ['Merge PR #2340']
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(overview)));
+
+    renderOverviewPage();
+
+    const hitlRegion = await screen.findByRole('region', { name: 'Human in the Loop' });
+    expect(hitlRegion.querySelector('[data-widget="overview-hitl"]')).toHaveAttribute(
+      'data-tone',
+      'info'
+    );
+    expect(within(hitlRegion).getByText('1 Action')).toBeInTheDocument();
+    expect(within(hitlRegion).getByText('Merge PR #2340')).toBeInTheDocument();
   });
 
   it('filters by search query, shows empty state, and resets filters', async () => {
