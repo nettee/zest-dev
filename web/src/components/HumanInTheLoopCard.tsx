@@ -63,10 +63,10 @@ export function HumanInTheLoopCard({
     <div
       data-widget="human-in-the-loop"
       data-tone={tone}
-      className={`overflow-hidden rounded-xl border border-l-4 ${
+      className={`overflow-hidden rounded-xl border ${
         hasDecisions
-          ? 'border-amber-300 border-l-amber-500 bg-amber-50/60 shadow-[0_2px_8px_rgba(245,158,11,0.10)] dark:border-amber-500/45 dark:border-l-amber-400 dark:bg-amber-950/25 dark:shadow-none'
-          : 'border-blue-300 border-l-blue-500 bg-blue-50/60 shadow-[0_2px_8px_rgba(59,130,246,0.10)] dark:border-blue-500/45 dark:border-l-blue-400 dark:bg-blue-950/25 dark:shadow-none'
+          ? 'border-amber-300 bg-amber-50/60 shadow-[0_2px_8px_rgba(245,158,11,0.10)] dark:border-amber-500/45 dark:bg-amber-950/25 dark:shadow-none'
+          : 'border-blue-300 bg-blue-50/60 shadow-[0_2px_8px_rgba(59,130,246,0.10)] dark:border-blue-500/45 dark:bg-blue-950/25 dark:shadow-none'
       }`}
     >
       <Collapsible.Root open={open} onOpenChange={setOpen}>
@@ -147,7 +147,7 @@ export function HumanInTheLoopCard({
                   {decisions.map((item, idx) => (
                     <li
                       key={`d-${idx}`}
-                      className="flex min-w-0 items-start gap-2.5 rounded-lg border border-amber-200/90 border-l-[3px] border-l-amber-500 bg-kumo-base/95 px-3.5 py-2.5 shadow-[0_1px_2px_rgba(245,158,11,0.06)] transition-colors hover:border-amber-300 hover:bg-kumo-base dark:border-amber-500/30 dark:border-l-amber-400 dark:bg-kumo-base/85 dark:hover:border-amber-400/50"
+                      className="flex min-w-0 items-start gap-2.5 rounded-lg border border-amber-200/90 bg-kumo-base/95 px-3.5 py-2.5 shadow-[0_1px_2px_rgba(245,158,11,0.06)] transition-colors hover:border-amber-300 hover:bg-kumo-base dark:border-amber-500/30 dark:bg-kumo-base/85 dark:hover:border-amber-400/50"
                     >
                       <span
                         aria-hidden="true"
@@ -183,7 +183,7 @@ export function HumanInTheLoopCard({
                   {actions.map((item, idx) => (
                     <li
                       key={`a-${idx}`}
-                      className="flex min-w-0 items-start gap-2.5 rounded-lg border border-blue-200/90 border-l-[3px] border-l-blue-500 bg-kumo-base/95 px-3.5 py-2.5 shadow-[0_1px_2px_rgba(59,130,246,0.06)] transition-colors hover:border-blue-300 hover:bg-kumo-base dark:border-blue-500/30 dark:border-l-blue-400 dark:bg-kumo-base/85 dark:hover:border-blue-400/50"
+                      className="flex min-w-0 items-start gap-2.5 rounded-lg border border-blue-200/90 bg-kumo-base/95 px-3.5 py-2.5 shadow-[0_1px_2px_rgba(59,130,246,0.06)] transition-colors hover:border-blue-300 hover:bg-kumo-base dark:border-blue-500/30 dark:bg-kumo-base/85 dark:hover:border-blue-400/50"
                     >
                       <span
                         aria-hidden="true"
