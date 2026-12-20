@@ -478,6 +478,7 @@ export function OverviewPage({
         archivedTasks={archivedTasks}
         isCollapsed={isCollapsed}
         isArchivedTasksExpanded={isArchivedTasksOpen}
+        now={referenceNow}
         busyKeys={busyKeys}
         onToggleCollapse={() => toggleProjectCollapse(project)}
         onToggleArchivedTasks={() => toggleArchivedTasks(key)}

@@ -25,7 +25,7 @@ const VIEW_MODE_TABS = [
   {
     value: 'projects',
     label: (
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5 text-[13px]">
         <FoldersIcon size={14} aria-hidden="true" />
         <span>By Project</span>
       </span>
@@ -34,7 +34,7 @@ const VIEW_MODE_TABS = [
   {
     value: 'timeline',
     label: (
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-1.5 text-[13px]">
         <ClockCounterClockwiseIcon size={14} aria-hidden="true" />
         <span>By Time</span>
       </span>
@@ -183,44 +183,38 @@ export function FilterToolbar({
           )}
         </div>
 
-        <div className="no-scrollbar -mx-0.5 shrink-0 overflow-x-auto px-0.5">
-          <Tabs
-            variant="segmented"
-            size="sm"
-            aria-label="View mode"
-            tabs={VIEW_MODE_TABS}
-            value={viewMode}
-            onValueChange={val => onViewModeChange(val as OverviewViewMode)}
-            className="w-max"
-          />
-        </div>
+        <Tabs
+          variant="segmented"
+          size="base"
+          aria-label="View mode"
+          tabs={VIEW_MODE_TABS}
+          value={viewMode}
+          onValueChange={val => onViewModeChange(val as OverviewViewMode)}
+          className="w-fit max-w-full shrink-0"
+        />
       </div>
 
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="no-scrollbar -mx-0.5 overflow-x-auto px-0.5">
-            <Tabs
-              variant="segmented"
-              size="sm"
-              aria-label="Archive scope"
-              tabs={ARCHIVE_TABS}
-              value={archiveScope}
-              onValueChange={val => onArchiveChange(val as ArchiveScopeFilter)}
-              className="w-max"
-            />
-          </div>
+          <Tabs
+            variant="segmented"
+            size="sm"
+            aria-label="Archive scope"
+            tabs={ARCHIVE_TABS}
+            value={archiveScope}
+            onValueChange={val => onArchiveChange(val as ArchiveScopeFilter)}
+            className="w-fit max-w-full"
+          />
           <span className="hidden h-4 w-px shrink-0 bg-kumo-line sm:block" aria-hidden="true" />
-          <div className="no-scrollbar -mx-0.5 overflow-x-auto px-0.5">
-            <Tabs
-              variant="segmented"
-              size="sm"
-              aria-label="Task status"
-              tabs={STATUS_TABS}
-              value={statusFilter}
-              onValueChange={val => onStatusChange(val as TaskStatusFilter)}
-              className="w-max"
-            />
-          </div>
+          <Tabs
+            variant="segmented"
+            size="sm"
+            aria-label="Task status"
+            tabs={STATUS_TABS}
+            value={statusFilter}
+            onValueChange={val => onStatusChange(val as TaskStatusFilter)}
+            className="w-fit max-w-full"
+          />
         </div>
 
         <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">
@@ -234,7 +228,7 @@ export function FilterToolbar({
                 {projectLabelByKey.get(String(val)) ?? 'All Projects'}
               </span>
             )}
-            className="min-w-0 sm:w-44"
+            className="w-full min-w-0 sm:w-44"
           >
             <Select.Option value={ALL_PROJECTS_VALUE}>All Projects</Select.Option>
             {activeProjects.length > 0 && (
@@ -276,7 +270,7 @@ export function FilterToolbar({
                 {sortLabelByValue.get(String(val)) ?? 'Sort: Default'}
               </span>
             )}
-            className="min-w-0 sm:w-40"
+            className="w-full min-w-0 sm:w-40"
           >
             {SORT_ITEMS.map(item => (
               <Select.Option key={item.value} value={item.value}>
