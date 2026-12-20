@@ -7,6 +7,42 @@ export function formatDate(iso: string | null): string {
   return `${mm}-${dd}`;
 }
 
+export function formatTime24(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function formatTaskDate(iso: string | null, now: Date = new Date()): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+
+  const sameYear = d.getFullYear() === now.getFullYear();
+  const sameDay =
+    sameYear &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+
+  if (sameDay) {
+    return formatTime24(d);
+  }
+
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  if (sameYear) {
+    return `${mm}-${dd}`;
+  }
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+export function formatShortMonthDay(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric'
+  });
+}
+
 export function formatDateTime(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);

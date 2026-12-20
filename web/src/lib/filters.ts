@@ -3,8 +3,10 @@ import type {
   ProjectItem,
   TaskItem,
   TaskSortOption,
-  TaskStatusFilter
+  TaskStatusFilter,
+  TimeGroupKey
 } from '../types/dashboard';
+import { formatShortMonthDay } from './format';
 import { projectKey } from './routes';
 
 export const ALL_PROJECTS_VALUE = '__all__';
@@ -218,5 +220,270 @@ export function filterProjects(
     archivedBlocks,
     autoExpandArchivedSection,
     hasAnyMatch: activeBlocks.length > 0 || archivedBlocks.length > 0
+  };
+}
+
+export interface FlatTaskEntry {
+  key: string;
+  project: ProjectItem;
+  task: TaskItem;
+  effectivelyArchived: boolean;
+}
+
+export interface TimeGroupStats {
+  total: number;
+  completed: number;
+  inProgress: number;
+  notStarted: number;
+  projectCount: number;
+}
+
+export interface TimeGroupBlock {
+  key: TimeGroupKey;
+  label: string;
+  subtitle: string | null;
+  entries: FlatTaskEntry[];
+  stats: TimeGroupStats;
+  forceExpand: boolean;
+}
+
+export interface FilteredTimelineResult {
+  activeGroups: TimeGroupBlock[];
+  archivedGroups: TimeGroupBlock[];
+  archivedTaskCount: number;
+  autoExpandArchivedSection: boolean;
+  hasAnyMatch: boolean;
+}
+
+export const TIME_GROUP_ORDER: TimeGroupKey[] = [
+  'today',
+  'yesterday',
+  'last-7-days',
+  'last-30-days',
+  'earlier',
+  'unknown'
+];
+
+const TIME_GROUP_LABELS: Record<TimeGroupKey, string> = {
+  today: 'Today',
+  yesterday: 'Yesterday',
+  'last-7-days': 'Last 7 Days',
+  'last-30-days': 'Last 30 Days',
+  earlier: 'Earlier',
+  unknown: 'Unknown Date'
+};
+
+export function classifyTimeGroup(
+  updatedAt: string | null,
+  now: Date = new Date()
+): TimeGroupKey {
+  if (!updatedAt) return 'unknown';
+  const taskDate = new Date(updatedAt);
+  if (Number.isNaN(taskDate.getTime())) return 'unknown';
+
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const taskUtc = Date.UTC(
+    taskDate.getFullYear(),
+    taskDate.getMonth(),
+    taskDate.getDate()
+  );
+  const dayDiff = Math.round((todayUtc - taskUtc) / 86_400_000);
+
+  if (dayDiff <= 0) return 'today';
+  if (dayDiff === 1) return 'yesterday';
+  if (dayDiff <= 7) return 'last-7-days';
+  if (dayDiff <= 30) return 'last-30-days';
+  return 'earlier';
+}
+
+function flatEntryBucket(entry: FlatTaskEntry): number {
+  if (entry.effectivelyArchived) return 2;
+  if (entry.task.progress !== null && entry.task.progress >= 100) return 1;
+  return 0;
+}
+
+function compareFlatEntryTieBreak(a: FlatTaskEntry, b: FlatTaskEntry): number {
+  const timeDiff = timeMs(b.task.updatedAt) - timeMs(a.task.updatedAt);
+  if (timeDiff !== 0) return timeDiff;
+  const slugDiff = a.task.slug.localeCompare(b.task.slug);
+  if (slugDiff !== 0) return slugDiff;
+  return a.project.slug.localeCompare(b.project.slug);
+}
+
+export function sortFlatTaskEntries(
+  entries: FlatTaskEntry[],
+  sort: TaskSortOption
+): FlatTaskEntry[] {
+  const copy = entries.slice();
+  if (sort === 'progress-desc') {
+    copy.sort((a, b) => {
+      const diff = (b.task.progress ?? -1) - (a.task.progress ?? -1);
+      return diff !== 0 ? diff : compareFlatEntryTieBreak(a, b);
+    });
+  } else if (sort === 'progress-asc') {
+    copy.sort((a, b) => {
+      const diff = (a.task.progress ?? 101) - (b.task.progress ?? 101);
+      return diff !== 0 ? diff : compareFlatEntryTieBreak(a, b);
+    });
+  } else if (sort === 'updated-desc') {
+    copy.sort(compareFlatEntryTieBreak);
+  } else if (sort === 'name-asc') {
+    copy.sort((a, b) => {
+      const slugDiff = a.task.slug.localeCompare(b.task.slug);
+      if (slugDiff !== 0) return slugDiff;
+      return a.project.slug.localeCompare(b.project.slug);
+    });
+  } else {
+    copy.sort((a, b) => {
+      const bucketDiff = flatEntryBucket(a) - flatEntryBucket(b);
+      if (bucketDiff !== 0) return bucketDiff;
+      return compareFlatEntryTieBreak(a, b);
+    });
+  }
+  return copy;
+}
+
+function computeTimeGroupStats(entries: FlatTaskEntry[]): TimeGroupStats {
+  let completed = 0;
+  let inProgress = 0;
+  let notStarted = 0;
+  const projects = new Set<string>();
+
+  for (const entry of entries) {
+    projects.add(projectKey(entry.project));
+    const progress = entry.task.progress;
+    if (progress !== null && progress >= 100) {
+      completed += 1;
+    } else if (progress !== null && progress > 0) {
+      inProgress += 1;
+    } else {
+      notStarted += 1;
+    }
+  }
+
+  return {
+    total: entries.length,
+    completed,
+    inProgress,
+    notStarted,
+    projectCount: projects.size
+  };
+}
+
+function getTimeGroupSubtitle(key: TimeGroupKey, now: Date): string | null {
+  if (key === 'today') {
+    return formatShortMonthDay(now);
+  }
+  if (key === 'yesterday') {
+    return formatShortMonthDay(
+      new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+    );
+  }
+  return null;
+}
+
+function buildTimeGroups(
+  entries: FlatTaskEntry[],
+  sort: TaskSortOption,
+  now: Date,
+  forceExpand: boolean
+): TimeGroupBlock[] {
+  const buckets = new Map<TimeGroupKey, FlatTaskEntry[]>();
+  for (const key of TIME_GROUP_ORDER) {
+    buckets.set(key, []);
+  }
+
+  for (const entry of entries) {
+    const groupKey = classifyTimeGroup(entry.task.updatedAt, now);
+    buckets.get(groupKey)!.push(entry);
+  }
+
+  const groups: TimeGroupBlock[] = [];
+  for (const key of TIME_GROUP_ORDER) {
+    const rawEntries = buckets.get(key)!;
+    if (rawEntries.length === 0) continue;
+    const sorted = sortFlatTaskEntries(rawEntries, sort);
+    groups.push({
+      key,
+      label: TIME_GROUP_LABELS[key],
+      subtitle: getTimeGroupSubtitle(key, now),
+      entries: sorted,
+      stats: computeTimeGroupStats(sorted),
+      forceExpand
+    });
+  }
+
+  return groups;
+}
+
+export function filterTasksTimeline(
+  projects: ProjectItem[],
+  filters: ProjectFilterState,
+  now: Date = new Date()
+): FilteredTimelineResult {
+  const query = filters.search.trim().toLowerCase();
+  const hasSearch = Boolean(query);
+  const hasStatusFilter = filters.status !== 'all';
+  const selectedProject =
+    filters.project && filters.project !== ALL_PROJECTS_VALUE
+      ? filters.project
+      : '';
+
+  const primaryEntries: FlatTaskEntry[] = [];
+  const archivedEntries: FlatTaskEntry[] = [];
+
+  for (const project of projects) {
+    const pKey = projectKey(project);
+    if (selectedProject && pKey !== selectedProject) continue;
+
+    for (const task of project.tasks) {
+      if (!matchesStatus(task, filters.status)) continue;
+      if (!matchesSearch(project, task, query)) continue;
+
+      const effectivelyArchived = Boolean(task.archived || project.archived);
+      const entry: FlatTaskEntry = {
+        key: `${pKey}:${task.archived ? 'archived' : 'active'}:${task.slug}`,
+        project,
+        task,
+        effectivelyArchived
+      };
+
+      if (filters.archive === 'active') {
+        if (effectivelyArchived) continue;
+        primaryEntries.push(entry);
+      } else if (filters.archive === 'archived') {
+        if (!effectivelyArchived) continue;
+        primaryEntries.push(entry);
+      } else if (effectivelyArchived) {
+        archivedEntries.push(entry);
+      } else {
+        primaryEntries.push(entry);
+      }
+    }
+  }
+
+  const forceExpandPrimary =
+    hasSearch || hasStatusFilter || filters.archive === 'archived';
+  const activeGroups = buildTimeGroups(
+    primaryEntries,
+    filters.sort,
+    now,
+    forceExpandPrimary
+  );
+  const archivedGroups =
+    filters.archive === 'all'
+      ? buildTimeGroups(archivedEntries, filters.sort, now, true)
+      : [];
+  const archivedTaskCount =
+    filters.archive === 'all' ? archivedEntries.length : 0;
+  const autoExpandArchivedSection =
+    hasSearch || hasStatusFilter || selectedProject.startsWith('archived:');
+
+  return {
+    activeGroups,
+    archivedGroups,
+    archivedTaskCount,
+    autoExpandArchivedSection,
+    hasAnyMatch: activeGroups.length > 0 || archivedGroups.length > 0
   };
 }

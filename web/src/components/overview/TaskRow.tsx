@@ -1,5 +1,6 @@
 import { Badge } from '@cloudflare/kumo/components/badge';
-import { formatDate, formatDateTime } from '../../lib/format';
+import { FolderSimpleIcon } from '@phosphor-icons/react';
+import { formatDateTime, formatTaskDate } from '../../lib/format';
 import type { ProjectItem, TaskItem } from '../../types/dashboard';
 import { ArchiveIconButton } from '../ArchiveButton';
 import { ProgressBar } from '../ProgressBar';
@@ -8,23 +9,29 @@ export function TaskRow({
   project,
   task,
   busy = false,
+  showProject = false,
+  now,
   onSelect,
   onToggleArchive
 }: {
   project: ProjectItem;
   task: TaskItem;
   busy?: boolean;
+  showProject?: boolean;
+  now?: Date;
   onSelect: () => void;
   onToggleArchive: () => void;
 }) {
   const msDone = task.milestones.filter(m => m.done).length;
   const msTotal = task.milestones.length;
   const isDone = !task.archived && task.progress === 100;
+  const isMuted = task.archived || (showProject && project.archived);
+  const formattedDate = formatTaskDate(task.updatedAt, now);
 
   return (
     <div
-      className={`group flex flex-col gap-2 border-b border-kumo-hairline px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-kumo-info-tint/55 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_156px_60px_34px] lg:items-center lg:gap-4 lg:py-2.5 lg:pr-4 lg:pl-11 ${
-        task.archived ? 'bg-kumo-recessed/45' : 'bg-transparent'
+      className={`group flex flex-col gap-2 border-b border-kumo-hairline px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-kumo-info-tint/55 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_156px_76px_34px] lg:items-center lg:gap-4 lg:py-2.5 lg:pr-4 lg:pl-11 ${
+        isMuted ? 'bg-kumo-recessed/45' : 'bg-transparent'
       }`}
     >
       {/* Interactive row region (excluding archive buttons so buttons are never nested in role="button") */}
@@ -44,7 +51,7 @@ export function TaskRow({
           <div className="flex flex-wrap items-center gap-1.5">
             <span
               className={`min-w-0 break-words text-[13.5px] font-medium leading-snug lg:truncate ${
-                task.archived ? 'text-kumo-subtle' : 'text-kumo-strong'
+                isMuted ? 'text-kumo-subtle' : 'text-kumo-strong'
               }`}
             >
               {task.title}
@@ -68,6 +75,18 @@ export function TaskRow({
             )}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-kumo-subtle">
+            {showProject && (
+              <span
+                className="inline-flex max-w-full items-center gap-1 rounded-md border border-kumo-hairline bg-kumo-recessed px-1.5 py-0 font-sans text-[11px] text-kumo-subtle"
+                title={project.archived ? `${project.name} (Archived)` : project.name}
+              >
+                <FolderSimpleIcon size={11} className="shrink-0 opacity-75" aria-hidden="true" />
+                <span className="truncate">
+                  {project.name}
+                  {project.archived ? ' (Archived)' : ''}
+                </span>
+              </span>
+            )}
             <span className="truncate">{task.slug}</span>
             <span className="inline-flex items-center gap-1 font-sans tabular-nums lg:hidden">
               MS {msDone}/{msTotal}
@@ -76,7 +95,7 @@ export function TaskRow({
               className="tabular-nums lg:hidden"
               title={`Updated ${formatDateTime(task.updatedAt)}`}
             >
-              {formatDate(task.updatedAt)}
+              {formattedDate}
             </span>
           </div>
         </div>
@@ -133,7 +152,7 @@ export function TaskRow({
           className="hidden cursor-pointer text-right font-mono text-xs text-kumo-subtle tabular-nums lg:block"
           title={`Updated ${formatDateTime(task.updatedAt)}`}
         >
-          {formatDate(task.updatedAt)}
+          {formattedDate}
         </div>
 
         {/* Desktop archive action */}
