@@ -142,6 +142,9 @@ def test_dashboard_http_server(cli, tmp_path):
             ("/", "text/html"),
             ("/styles.css", "text/css"),
             ("/app.js", "application/javascript"),
+            ("/task.js", "application/javascript"),
+            ("/projects/proj-alpha/tasks/task-one", "text/html"),
+            ("/projects/proj-alpha/tasks/archived/old-task", "text/html"),
         ]:
             with urllib.request.urlopen(f"{base_url}{route}", timeout=5) as resp:
                 assert resp.status == 200
@@ -172,6 +175,7 @@ def test_dashboard_http_server(cli, tmp_path):
             "/api/task?project=proj-alpha&task=../../etc/passwd",
             "/api/task?project=missing&task=task-one",
             "/api/project?project=missing",
+            "/projects/proj-alpha/tasks/archived",
         ]:
             try:
                 urllib.request.urlopen(f"{base_url}{bad_path}", timeout=5)
