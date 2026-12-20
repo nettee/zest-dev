@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import urllib.error
@@ -86,10 +87,10 @@ def test_dashboard_json_multi_project(cli, tmp_path):
     assert data["summary"]["milestonesDone"] == 3
     assert data["summary"]["milestonesTotal"] == 4
 
-    slugs = [p["slug"] for p in data["projects"]]
-    assert slugs == ["proj-alpha", "proj-beta"]
+    projects_by_slug = {p["slug"]: p for p in data["projects"]}
+    assert set(projects_by_slug.keys()) == {"proj-alpha", "proj-beta"}
 
-    alpha = data["projects"][0]
+    alpha = projects_by_slug["proj-alpha"]
     assert alpha["name"] == "Project Alpha"
     assert alpha["repos"] == ["api"]
     assert alpha["docsCount"] == 1
@@ -110,10 +111,61 @@ def test_dashboard_json_multi_project(cli, tmp_path):
     t_arch = task_map[("old-task", True)]
     assert t_arch["archived"] is True
 
-    beta = data["projects"][1]
+    beta = projects_by_slug["proj-beta"]
     unaligned = beta["tasks"][0]
     assert unaligned["progress"] is None
     assert "Missing YAML frontmatter in progress.md" in unaligned["warnings"]
+
+
+def _set_tree_mtime(target: Path, ts: float) -> None:
+    if target.is_dir():
+        for child in target.iterdir():
+            _set_tree_mtime(child, ts)
+    os.utime(target, (ts, ts))
+
+
+def test_dashboard_default_sorting(cli, tmp_path):
+    ws = tmp_path / "sort-ws"
+    ws.mkdir()
+
+    # Older project with a single older task
+    p_old = ws / "proj-old"
+    _write_file(p_old / "AGENTS.md", "# Old Project\n")
+    t_old = p_old / "tasks" / "old-item"
+    _write_file(t_old / "progress.md", "---\nprogress: 10\nmilestones:\n  - name: M\n    done: false\n---\n# Old\n")
+    _set_tree_mtime(p_old, 1700001000)
+
+    # Newer project with incomplete (older & newer), completed (newest), and archived tasks
+    p_new = ws / "proj-new"
+    _write_file(p_new / "AGENTS.md", "# New Project\n")
+
+    t_inc_old = p_new / "tasks" / "inc-old"
+    _write_file(t_inc_old / "progress.md", "---\nprogress: 20\nmilestones:\n  - name: M\n    done: false\n---\n# Inc Old\n")
+    t_inc_new = p_new / "tasks" / "inc-new"
+    _write_file(t_inc_new / "progress.md", "---\nprogress: 40\nmilestones:\n  - name: M\n    done: false\n---\n# Inc New\n")
+    t_done_new = p_new / "tasks" / "done-new"
+    _write_file(t_done_new / "progress.md", "---\nprogress: 100\nmilestones:\n  - name: M\n    done: true\n---\n# Done New\n")
+    t_done_old = p_new / "tasks" / "done-old"
+    _write_file(t_done_old / "progress.md", "---\nprogress: 100\nmilestones:\n  - name: M\n    done: true\n---\n# Done Old\n")
+    t_arch = p_new / "tasks" / "archived" / "arch-item"
+    _write_file(t_arch / "progress.md", "---\nprogress: 100\nmilestones:\n  - name: M\n    done: true\n---\n# Arch\n")
+
+    _set_tree_mtime(t_inc_old, 1700002000)
+    _set_tree_mtime(t_inc_new, 1700003000)
+    _set_tree_mtime(t_done_old, 1700004000)
+    _set_tree_mtime(t_done_new, 1700005000)
+    _set_tree_mtime(t_arch, 1700006000)
+    os.utime(p_new / "AGENTS.md", (1700001000, 1700001000))
+
+    data = json.loads(cli.ok("dashboard", str(ws), "--json"))
+    assert [p["slug"] for p in data["projects"]] == ["proj-new", "proj-old"]
+    assert [t["slug"] for t in data["projects"][0]["tasks"]] == [
+        "inc-new",
+        "inc-old",
+        "done-new",
+        "done-old",
+        "arch-item",
+    ]
 
 
 def test_dashboard_json_single_project_root(cli, tmp_path):
