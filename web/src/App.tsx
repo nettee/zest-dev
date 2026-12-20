@@ -30,6 +30,7 @@ function AppRoutes() {
   if (taskRoute) {
     return (
       <StandaloneTaskPage
+        key={`${taskRoute.projectArchived ? '1' : '0'}:${taskRoute.project}:${taskRoute.archived ? '1' : '0'}:${taskRoute.task}`}
         initialRoute={taskRoute}
         isDark={isDark}
         onToggleTheme={toggleTheme}

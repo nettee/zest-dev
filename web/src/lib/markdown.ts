@@ -67,7 +67,7 @@ export function parseInline(text: string): InlineNode[] {
       continue;
     }
 
-    const nextSpecial = rest.slice(1).search(/[`\[*]/);
+    const nextSpecial = rest.slice(1).search(/[`[*]/);
     const chunkEnd = nextSpecial === -1 ? rest.length : nextSpecial + 1;
     const chunk = rest.slice(0, chunkEnd);
     const prev = nodes[nodes.length - 1];
@@ -107,7 +107,7 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
       const language = fenceMatch[1] ? fenceMatch[1].trim() : null;
       const codeLines: string[] = [];
       i += 1;
-      while (i < lines.length && !/^```/.test(lines[i])) {
+      while (i < lines.length && !lines[i].startsWith('```')) {
         codeLines.push(lines[i]);
         i += 1;
       }

@@ -57,43 +57,76 @@ export function StandaloneTaskPage({
   const [activeDocTab, setActiveDocTab] = useState<DocumentTabKey>('progress');
 
   const routeRef = useRef<TaskRoute>(route);
-  routeRef.current = route;
   const loadingRef = useRef(false);
+  const handleToggleArchiveRef = useRef<((explicitAction?: ArchiveAction) => Promise<void>) | null>(
+    null
+  );
 
   useEffect(() => {
-    setRoute(initialRoute);
-  }, [initialRoute]);
+    routeRef.current = route;
+  }, [route]);
 
-  const loadTask = useCallback(async (overrideRoute?: TaskRoute) => {
-    const target = overrideRoute ?? routeRef.current;
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchTaskDetail(target);
-      setDetail(data);
-      const nextRoute: TaskRoute = {
-        project: data.project.slug,
-        task: data.task.slug,
-        archived: Boolean(data.task.archived),
-        projectArchived: Boolean(data.project.archived)
-      };
-      routeRef.current = nextRoute;
-      setRoute(nextRoute);
-      document.title = `${data.task.title} — ${data.project.slug} · Zest Dev`;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load task');
-      document.title = 'Task Unavailable · Zest Dev';
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-    }
+  const applyTaskDetail = useCallback((data: TaskDetailResponse) => {
+    setDetail(data);
+    const nextRoute: TaskRoute = {
+      project: data.project.slug,
+      task: data.task.slug,
+      archived: Boolean(data.task.archived),
+      projectArchived: Boolean(data.project.archived)
+    };
+    routeRef.current = nextRoute;
+    setRoute(nextRoute);
+    document.title = `${data.task.title} — ${data.project.slug} · Zest Dev`;
   }, []);
 
+  const loadTask = useCallback(
+    async (overrideRoute?: TaskRoute) => {
+      const target = overrideRoute ?? routeRef.current;
+      if (loadingRef.current) return;
+      loadingRef.current = true;
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await fetchTaskDetail(target);
+        applyTaskDetail(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load task');
+        document.title = 'Task Unavailable · Zest Dev';
+      } finally {
+        loadingRef.current = false;
+        setLoading(false);
+      }
+    },
+    [applyTaskDetail]
+  );
+
   useEffect(() => {
-    void loadTask(initialRoute);
-  }, [initialRoute, loadTask]);
+    let cancelled = false;
+    routeRef.current = initialRoute;
+    loadingRef.current = true;
+    fetchTaskDetail(initialRoute)
+      .then(data => {
+        if (!cancelled) {
+          applyTaskDetail(data);
+        }
+      })
+      .catch(err => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to load task');
+          document.title = 'Task Unavailable · Zest Dev';
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          loadingRef.current = false;
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+      loadingRef.current = false;
+    };
+  }, [initialRoute, applyTaskDetail]);
 
   useEffect(() => {
     if (!live) return;
@@ -167,7 +200,7 @@ export function StandaloneTaskPage({
                 variant: 'secondary',
                 onClick: () => {
                   toasts.close(toastId);
-                  void handleToggleArchive('unarchive');
+                  void handleToggleArchiveRef.current?.('unarchive');
                 }
               }
             ]
@@ -191,6 +224,10 @@ export function StandaloneTaskPage({
     },
     [archiving, detail, loadTask, toasts]
   );
+
+  useEffect(() => {
+    handleToggleArchiveRef.current = handleToggleArchive;
+  }, [handleToggleArchive]);
 
   const task = detail?.task ?? null;
   const project = detail?.project ?? null;

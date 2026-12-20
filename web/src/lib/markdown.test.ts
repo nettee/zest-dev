@@ -50,12 +50,12 @@ describe('markdown parser', () => {
     ]);
 
     const ul = blocks[2];
-    expect(ul.type).toBe('ul');
-    if (ul.type === 'ul') {
-      expect(ul.items[0].checked).toBe(true);
-      expect(ul.items[1].checked).toBe(false);
-      expect(ul.items[2].checked).toBeUndefined();
+    if (ul.type !== 'ul') {
+      throw new Error(`Expected ul block, got ${ul.type}`);
     }
+    expect(ul.items[0].checked).toBe(true);
+    expect(ul.items[1].checked).toBe(false);
+    expect(ul.items[2].checked).toBeUndefined();
 
     const code = blocks[6];
     expect(code).toEqual({

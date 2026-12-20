@@ -38,6 +38,15 @@ import { ProjectCard } from './ProjectCard';
 import { SummaryMetrics } from './SummaryMetrics';
 import { TimeGroupCard } from './TimeGroupCard';
 
+interface ArchiveActionParams {
+  action: ArchiveAction;
+  type: 'project' | 'task';
+  projectSlug: string;
+  taskSlug?: string;
+  projectArchived?: boolean;
+  label: string;
+}
+
 export function OverviewPage({
   isDark,
   onToggleTheme
@@ -75,29 +84,54 @@ export function OverviewPage({
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
 
   const drawerRef = useRef<DrawerState>(drawerState);
-  drawerRef.current = drawerState;
+  useEffect(() => {
+    drawerRef.current = drawerState;
+  }, [drawerState]);
+
+  const applyOverview = useCallback((data: WorkspaceOverview) => {
+    setOverview(data);
+    const validKeys = new Set(data.projects.map(projectKey));
+    setSelectedProject(prev =>
+      prev === ALL_PROJECTS_VALUE || validKeys.has(prev) ? prev : ALL_PROJECTS_VALUE
+    );
+  }, []);
 
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
       const data = await fetchOverview();
-      setOverview(data);
-      const validKeys = new Set(data.projects.map(projectKey));
-      setSelectedProject(prev =>
-        prev === ALL_PROJECTS_VALUE || validKeys.has(prev) ? prev : ALL_PROJECTS_VALUE
-      );
+      applyOverview(data);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Failed to scan workspace');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyOverview]);
 
   useEffect(() => {
     document.title = 'Zest Dev Dashboard';
-    void loadWorkspace();
-  }, [loadWorkspace]);
+    let cancelled = false;
+    fetchOverview()
+      .then(data => {
+        if (!cancelled) {
+          applyOverview(data);
+        }
+      })
+      .catch(error => {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : 'Failed to scan workspace');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyOverview]);
 
   const focusSearch = useCallback(() => {
     searchInputRef.current?.focus();
@@ -201,6 +235,8 @@ export function OverviewPage({
     []
   );
 
+  const performArchiveRef = useRef<((params: ArchiveActionParams) => Promise<void>) | null>(null);
+
   const performArchive = useCallback(
     async ({
       action,
@@ -209,14 +245,7 @@ export function OverviewPage({
       taskSlug,
       projectArchived = false,
       label
-    }: {
-      action: ArchiveAction;
-      type: 'project' | 'task';
-      projectSlug: string;
-      taskSlug?: string;
-      projectArchived?: boolean;
-      label: string;
-    }) => {
+    }: ArchiveActionParams) => {
       const busyKey =
         type === 'project'
           ? `project:${projectSlug}:${action === 'archive' ? 0 : 1}`
@@ -288,7 +317,7 @@ export function OverviewPage({
                 variant: 'secondary',
                 onClick: () => {
                   toasts.close(toastId);
-                  void performArchive({
+                  void performArchiveRef.current?.({
                     action: 'unarchive',
                     type,
                     projectSlug,
@@ -324,6 +353,10 @@ export function OverviewPage({
     [loadWorkspace, openProjectDrawer, openTaskDrawer, toasts]
   );
 
+  useEffect(() => {
+    performArchiveRef.current = performArchive;
+  }, [performArchive]);
+
   const handleResetFilters = useCallback(() => {
     setSearch('');
     setSelectedProject(ALL_PROJECTS_VALUE);
@@ -332,11 +365,12 @@ export function OverviewPage({
     setSortOption('default');
   }, []);
 
+  const generatedAt = overview?.generatedAt;
   const referenceNow = useMemo(() => {
-    if (!overview?.generatedAt) return new Date();
-    const parsed = new Date(overview.generatedAt);
-    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
-  }, [overview?.generatedAt]);
+    if (!generatedAt) return undefined;
+    const parsed = new Date(generatedAt);
+    return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+  }, [generatedAt]);
 
   const filtered = useMemo(() => {
     if (!overview || viewMode !== 'projects') return null;

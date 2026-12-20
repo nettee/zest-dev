@@ -123,8 +123,20 @@ jobs:
         run: pnpm test:ci-archive-specs
 
   dashboard-ui:
-    name: Dashboard UI (Typecheck, Test, Build)
+    name: Dashboard UI (${{ matrix.check.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - name: Type Check
+            script: typecheck
+          - name: Lint
+            script: lint
+          - name: Unit Tests
+            script: test
+          - name: Build
+            script: build
 
     steps:
       - uses: actions/checkout@v4
@@ -144,14 +156,8 @@ jobs:
       - name: Install dashboard UI dependencies
         run: pnpm --dir web install --frozen-lockfile
 
-      - name: Typecheck dashboard UI
-        run: pnpm --dir web typecheck
-
-      - name: Run dashboard UI unit tests
-        run: pnpm --dir web test
-
-      - name: Build dashboard UI
-        run: pnpm --dir web build
+      - name: Run ${{ matrix.check.name }}
+        run: pnpm --dir web ${{ matrix.check.script }}
 
   test-local:
     name: Integration Test (Local)
