@@ -28,10 +28,10 @@ A project is a lightweight context workspace (usually its own git repo), not a c
 
 ### Placement boundaries
 
-- **`AGENTS.md`**: Keep brief. Hold only the project goal, key rules/guardrails, repo map (`repos/*` → remote & role), and links to key `docs/` and active `tasks/`. Do not accumulate process logs or long delivery narratives.
+- **`AGENTS.md`**: Keep brief and stable. Hold only the project goal, key rules/guardrails, repo map (`repos/*` → remote & role), and links to key `docs/`. Do not list tasks, task status, or `tasks/` links—tasks are volatile and archived independently, so referencing them here drifts. Do not accumulate process logs or long delivery narratives.
 - **`docs/`**: Hold durable **current state** only (architecture, system/environment baselines, runbooks). Update in place when state changes; keep episodic history out.
 - **`repos/`**: Symlinks to existing local clones only; always gitignored.
-- **`tasks/`**: Hold all process-oriented work. When a task finishes or closes, move it to `tasks/archived/<slug>/` and update `AGENTS.md` references.
+- **`tasks/`**: Hold all process-oriented work; discover active and archived tasks from `tasks/` directly rather than indexing them in `AGENTS.md`. When a task finishes or closes, move it to `tasks/archived/<slug>/`.
 
 ## Task structure
 

@@ -46,6 +46,8 @@ def test_default_global_init_installs_all_packaged_skills(cli):
     for expected_snippet in [
         "Project layout",
         "Placement boundaries",
+        "Do not list tasks, task status, or `tasks/` links",
+        "discover active and archived tasks from `tasks/` directly",
         "tasks/archived/",
         "Task structure",
         "req.md",
@@ -72,6 +74,8 @@ def test_default_global_init_installs_all_packaged_skills(cli):
     ]:
         assert expected_snippet in project_skill_content
     assert "Requirement scope and semantics" not in project_skill_content
+    assert "active `tasks/`" not in project_skill_content
+    assert "update `AGENTS.md` references" not in project_skill_content
 
     spec_skill_dir = skills_dir / "zest-dev-spec"
     for filename in SKILL_SECTION_FILES:
