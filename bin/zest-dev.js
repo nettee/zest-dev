@@ -21,7 +21,11 @@ const {
 const { installSkills, getGlobalSkillsDir } = require('../lib/skill-installer');
 const { scanWorkspace } = require('../lib/dashboard-scanner');
 const { startDashboardServer } = require('../lib/dashboard-server');
-const { resolveDashboardOptions } = require('../lib/config');
+const { resolveDashboardOptions, createDashboardRootsResolver } = require('../lib/config');
+const {
+  openBrowser, checkPort, recordDashboardProcess, startDashboardDaemon, restartDashboardDaemon, stopDashboardDaemon,
+  getDashboardStatus, readDashboardLogs, installDashboardService, uninstallDashboardService
+} = require('../lib/dashboard-daemon');
 const packageJson = require('../package.json');
 
 const program = new Command();
@@ -266,67 +270,111 @@ program
     }
   });
 
-function openBrowser(url) {
-  const platform = process.platform;
-  if (platform === 'darwin') {
-    spawnSync('open', [url], { stdio: 'ignore' });
-  } else if (platform === 'win32') {
-    spawnSync('cmd', ['/c', 'start', '', url], { stdio: 'ignore' });
-  } else {
-    spawnSync('xdg-open', [url], { stdio: 'ignore' });
-  }
+function dashboardOptions(roots, options) {
+  return { cliRoots: roots, cliHost: options.host, cliPort: options.port, open: options.open };
 }
 
-// zest-dev dashboard [roots...]
-program
-  .command('dashboard [roots...]')
+function bindOptions(command) {
+  return command
+    .option('-p, --port <port>', 'Port to bind (0 for ephemeral; default: 4177)')
+    .option('-H, --host <host>', 'Host to bind (default: 127.0.0.1)');
+}
+
+// Keep the parent action for arbitrary foreground roots. Commander must
+// leave flags after a subcommand (especially status --json) to that command.
+const dashboard = program.command('dashboard [roots...]')
   .alias('serve')
-  .description('Launch a local web dashboard aggregating projects and tasks')
-  .option('-p, --port <port>', 'Port to bind (0 for ephemeral; default: 4177)')
-  .option('-H, --host <host>', 'Host to bind (default: 127.0.0.1)')
+  .enablePositionalOptions()
+  .description('Launch a local web dashboard aggregating projects and tasks');
+
+bindOptions(dashboard)
   .option('--open', 'Open the dashboard in the default browser')
   .option('--json', 'Output aggregated overview JSON and exit')
   .action(async (roots, options) => {
-    try {
-      const resolved = resolveDashboardOptions({
-        cliRoots: roots,
-        cliHost: options.host,
-        cliPort: options.port
-      });
-      const overview = scanWorkspace(resolved.roots);
-
-      if (options.json) {
-        console.log(JSON.stringify(overview, null, 2));
-        return;
-      }
-
-      const instance = await startDashboardServer(resolved.roots, {
-        host: resolved.host,
-        port: resolved.port
-      });
-
-      const { summary } = overview;
-      console.log(`Zest Dev Dashboard running at ${instance.url}`);
-      if (resolved.configLoaded) {
-        console.log(`Using config: ${resolved.configPath}`);
-      }
-      console.log(
-        `Scanned ${summary.projectCount} projects (${summary.activeTaskCount} active tasks, ${summary.archivedTaskCount} archived).`
-      );
-
-      if (options.open) {
-        openBrowser(instance.url);
-      }
-
-      const shutdown = () => {
-        instance.close().then(() => process.exit(0));
-      };
-      process.once('SIGINT', shutdown);
-      process.once('SIGTERM', shutdown);
-    } catch (error) {
-      console.error('Error:', error.message);
-      process.exit(1);
+    const resolved = resolveDashboardOptions(dashboardOptions(roots, options));
+    const overview = scanWorkspace(resolved.roots);
+    if (options.json) {
+      console.log(JSON.stringify(overview, null, 2));
+      return;
     }
+
+    const source = roots.length ? resolved.roots : createDashboardRootsResolver(resolved);
+    // Only the service process knows the bind overrides saved at install time.
+    if (['launchd', 'systemd'].includes(process.env.ZEST_DEV_DASHBOARD_MANAGED)) {
+      await checkPort(resolved);
+    }
+    const instance = await startDashboardServer(source, resolved);
+    try {
+      recordDashboardProcess(instance, resolved);
+    } catch (error) {
+      await instance.close();
+      throw error;
+    }
+    const shutdown = () => instance.close();
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
+
+    const { summary } = overview;
+    console.log(`Zest Dev Dashboard running at ${instance.url}`);
+    if (resolved.configLoaded) console.log(`Using config: ${resolved.configPath}`);
+    console.log(
+      `Scanned ${summary.projectCount} projects (${summary.activeTaskCount} active tasks, ${summary.archivedTaskCount} archived).`
+    );
+    if (options.open) openBrowser(instance.url);
   });
 
-program.parse();
+for (const [name, action, description] of [
+  ['start', startDashboardDaemon, 'Start the dashboard in the background'],
+  ['restart', restartDashboardDaemon, 'Restart the background dashboard'],
+  ['install', installDashboardService, 'Install and start a login service (launchd or systemd --user)']
+]) {
+  const command = bindOptions(dashboard.command(`${name} [roots...]`).description(description));
+  if (name !== 'install') command.option('--open', 'Open the dashboard in the default browser');
+  command.action(async (roots, options) => {
+    const result = await action(dashboardOptions(roots, options));
+    console.log(`Zest Dev Dashboard running at ${result.url} (PID ${result.pid}, ${result.managedBy})`);
+  });
+}
+
+dashboard.command('stop').allowExcessArguments(false)
+  .description('Stop the managed dashboard')
+  .action(async () => {
+    await stopDashboardDaemon();
+    console.log('Dashboard stopped.');
+  });
+
+dashboard.command('status').allowExcessArguments(false)
+  .description('Check dashboard health and service status')
+  .option('--json', 'Output dashboard status as JSON')
+  .action(async options => {
+    const status = await getDashboardStatus();
+    if (options.json) {
+      console.log(JSON.stringify(status, null, 2));
+      return;
+    }
+    const health = status.healthy ? 'healthy' : 'unhealthy';
+    console.log(status.running ? `Dashboard running at ${status.url} (PID ${status.pid}, ${health}, ${status.managedBy})` : 'Dashboard stopped.');
+    console.log(`Service: ${status.serviceInstalled ? status.servicePath : 'not installed'}`);
+    console.log(`Logs: ${status.logPath}`);
+  });
+
+dashboard.command('logs').allowExcessArguments(false)
+  .description('Show the dashboard log')
+  .option('-n, --lines <n>', 'Number of recent lines', '50')
+  .option('-f, --follow', 'Stream new lines until interrupted')
+  .action(async options => {
+    const text = await readDashboardLogs(options);
+    if (text) process.stdout.write(text);
+  });
+
+dashboard.command('uninstall').allowExcessArguments(false)
+  .description('Stop and remove the dashboard login service')
+  .action(async () => {
+    await uninstallDashboardService();
+    console.log('Dashboard service uninstalled.');
+  });
+
+program.enablePositionalOptions().parseAsync().catch(error => {
+  console.error('Error:', error.message);
+  process.exitCode = 1;
+});

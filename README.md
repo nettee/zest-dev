@@ -87,7 +87,7 @@ The `zest-dev` CLI manages spec files. Use it to inspect and update specs outsid
 | Command | Purpose |
 |---------|---------|
 | `zest-dev init` | Install packaged skills to `~/.agents/skills/` |
-| `zest-dev dashboard [roots...] [--port <port>] [--open] [--json]` | Launch a local web dashboard with global overview (`/`) and standalone per-task view (`/projects/<project>/tasks/<task>`) (alias: `serve`), or output JSON |
+| `zest-dev dashboard [roots...] [--host <host>] [--port <port>] [--open] [--json]` | Launch a local web dashboard with global overview (`/`) and standalone per-task view (`/projects/<project>/tasks/<task>`) (alias: `serve`), or output JSON |
 | `zest-dev status` | View project status |
 | `zest-dev show <spec-id\|active>` | View spec content |
 | `zest-dev create <slug>` | Create new spec |
@@ -112,6 +112,28 @@ port = 4177
 ```
 
 Explicit CLI arguments (`[roots...]`, `--host`, `--port`) override values from `config.toml`. Defaults apply when neither is set (`roots = [cwd]`, `host = "127.0.0.1"`, `port = 4177`).
+
+The foreground server and background dashboard reload configured roots on the next API request. During an invalid edit, the server logs a warning and keeps the last valid roots. Explicit roots stay fixed. Restart to apply host or port changes. Use `ZEST_DEV_CONFIG` to select a different config file.
+
+### Background Dashboard
+
+Run `zest-dev dashboard start --open` to keep the dashboard running after the terminal closes. Use `--port 0` to choose a free port and `zest-dev dashboard status` to find the URL. The `serve` alias also accepts these commands.
+
+| Command | Behavior |
+|---------|----------|
+| `zest-dev dashboard start [roots...] [--host <host>] [--port <port>] [--open]` | Start in the background or reuse a healthy managed instance with compatible options. |
+| `zest-dev dashboard stop` | Stop the managed instance. A foreground server stays running until you stop it in its terminal. |
+| `zest-dev dashboard restart [roots...] [--host <host>] [--port <port>] [--open]` | Stop and start with the supplied options, using defaults for omitted values. |
+| `zest-dev dashboard status [--json]` | Show the URL, PID, health, service and log location. JSON also includes roots, uptime and version. |
+| `zest-dev dashboard logs [-n <lines>] [-f]` | Show the last 50 lines by default. Use `--lines` to change the count and `--follow` to stream until Ctrl+C. |
+| `zest-dev dashboard install [roots...] [--host <host>] [--port <port>]` | Install a per-user login service and start it immediately. |
+| `zest-dev dashboard uninstall` | Stop and remove the login service. Configuration and logs are retained. |
+
+On macOS, installation writes `~/Library/LaunchAgents/com.zest-dev.dashboard.plist`. On Linux it writes `$XDG_CONFIG_HOME/systemd/user/zest-dev-dashboard.service` (default `~/.config/systemd/user/`) and requires an available systemd user bus. Use `dashboard start` for a detached process on systems without a service manager.
+
+Installation records absolute Node and CLI paths and the current working directory. Run `install` again if these move. Omit roots during installation to keep using the config file. Explicit roots are stored as absolute paths. With a service installed, `start` and `restart` use it by default. Passing roots, host or port requests a detached process for that run. Use `restart` to switch a running instance.
+
+Runtime state and logs live in `~/.zest-dev/dashboard.json` and `~/.zest-dev/dashboard.log`. Set `ZEST_DEV_HOME` to relocate both. A log larger than 5 MiB rotates to `dashboard.log.1` at startup. The read-only `GET /api/health` endpoint reports the bound port, PID, roots, version, start time and uptime. Keep the default loopback host unless you intend to expose the dashboard to your network.
 
 ### Issue Spec Representation Compatibility
 

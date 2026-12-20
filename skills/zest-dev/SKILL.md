@@ -67,3 +67,11 @@ Keep the body short and scannable:
 1. One-line header links to `req.md`, `plan.md`, and relevant external issues/docs.
 2. Phased checklist—aim for one line per item (what landed + PR/commit anchor or brief outcome).
 3. Brief reverse-chronological changelog for material shifts or milestones only.
+
+### Dashboard link when creating a task
+
+Whenever you create a new task under `tasks/<task-slug>/`, include its local dashboard page URL in your response so the user can open it directly:
+
+- URL format: `http://localhost:<port>/projects/<project-slug>/tasks/<task-slug>` (archived: `/projects/<project-slug>/tasks/archived/<task-slug>`).
+- `<project-slug>` is the project root directory name; `<task-slug>` is the task directory name (URL-encode if needed).
+- Use `dashboard.port` from `~/.zest-dev/config.toml` if configured (default `4177`).

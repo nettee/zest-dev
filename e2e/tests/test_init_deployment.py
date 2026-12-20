@@ -54,6 +54,9 @@ def test_default_global_init_installs_all_packaged_skills(cli):
         "progress:",
         "milestones:",
         "one screen",
+        "Dashboard link when creating a task",
+        "/projects/<project-slug>/tasks/<task-slug>",
+        "4177",
     ]:
         assert expected_snippet in project_skill_content
 
