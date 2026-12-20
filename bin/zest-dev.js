@@ -19,6 +19,7 @@ const {
   loadIssueRepresentation
 } = require('../lib/spec-manager');
 const { installSkills, getGlobalSkillsDir } = require('../lib/skill-installer');
+const { resolveAndArchiveCli } = require('../lib/dashboard-archive');
 const { scanWorkspace } = require('../lib/dashboard-scanner');
 const { startDashboardServer } = require('../lib/dashboard-server');
 const { resolveDashboardOptions, createDashboardRootsResolver } = require('../lib/config');
@@ -272,6 +273,37 @@ program
 
 function dashboardOptions(roots, options) {
   return { cliRoots: roots, cliHost: options.host, cliPort: options.port, open: options.open };
+}
+
+for (const action of ['archive', 'unarchive']) {
+  const archiving = action === 'archive';
+  program
+    .command(`${action} <target> [extra]`)
+    .description(archiving
+      ? 'Archive a project or task into a sibling archived/ directory'
+      : 'Unarchive a project or task from a sibling archived/ directory')
+    .option('--type <type>', 'Explicit target type: project or task')
+    .option('-p, --project <project>', `Project slug or path when ${archiving ? 'archiving' : 'unarchiving'} a task`)
+    .option('-r, --root <roots...>', 'Workspace root(s) to resolve slugs')
+    .option('--dry-run', 'Show the planned move without modifying disk')
+    .option('--json', 'Output result as JSON')
+    .action((target, extra, options) => {
+      try {
+        const result = resolveAndArchiveCli({
+          action, target, extra, type: options.type, project: options.project,
+          roots: options.root, dryRun: options.dryRun
+        });
+        if (options.json) {
+          console.log(JSON.stringify(result, null, 2));
+          return;
+        }
+        const verb = result.dryRun ? `[dry-run] Would ${action}` : (archiving ? 'Archived' : 'Unarchived');
+        console.log(`${verb} ${result.type} ${result.slug}: ${result.from} -> ${result.to}`);
+      } catch (error) {
+        console.error('Error:', error.message);
+        process.exitCode = 1;
+      }
+    });
 }
 
 function bindOptions(command) {

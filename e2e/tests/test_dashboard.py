@@ -4,6 +4,7 @@ import re
 import subprocess
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 from conftest import isolated_global_env
@@ -18,7 +19,7 @@ def _build_fixture_workspace(base: Path) -> Path:
     ws = base / "workspace"
     ws.mkdir(parents=True)
 
-    # Ignored top-level directories
+    # Incomplete archived project and ignored deprecated directory
     _write_file(ws / "archived" / "old-proj" / "AGENTS.md", "# Old\n")
     _write_file(ws / "deprecated" / "dead-proj" / "AGENTS.md", "# Dead\n")
 
@@ -178,8 +179,8 @@ def test_dashboard_json_single_project_root(cli, tmp_path):
     assert data["summary"]["activeTaskCount"] == 2
 
 
-def test_dashboard_http_server(cli, tmp_path):
-    ws = _build_fixture_workspace(tmp_path)
+@contextmanager
+def _dashboard_server(cli, ws):
     proc = subprocess.Popen(
         [*cli.command, "dashboard", str(ws), "--port", "0"],
         stdout=subprocess.PIPE,
@@ -192,6 +193,19 @@ def test_dashboard_http_server(cli, tmp_path):
         assert match, f"Unexpected startup output: {line}"
         base_url = f"http://127.0.0.1:{match.group(1)}"
 
+        yield base_url
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+
+
+def test_dashboard_http_server(cli, tmp_path):
+    ws = _build_fixture_workspace(tmp_path)
+    with _dashboard_server(cli, ws) as base_url:
         for route, expected_type in [
             ("/", "text/html"),
             ("/styles.css", "text/css"),
@@ -236,13 +250,6 @@ def test_dashboard_http_server(cli, tmp_path):
                 raise AssertionError(f"Expected 404 for {bad_path}")
             except urllib.error.HTTPError as exc:
                 assert exc.code == 404
-    finally:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait(timeout=5)
 
 
 def test_dashboard_reads_toml_config_and_allows_cli_override(cli, tmp_path):
@@ -310,3 +317,243 @@ def test_dashboard_rejects_invalid_toml_config(cli, tmp_path):
     _write_file(cfg_path, '[dashboard]\nroots = "not-an-array"\n')
     err = cli.fail("dashboard", "--json", env=env)
     assert "Invalid dashboard.roots" in err
+
+
+def _request(base, route, body=None, *, method=None, status=200):
+    if body is not None and not isinstance(body, bytes):
+        body = json.dumps(body).encode()
+    req = urllib.request.Request(
+        base + route, data=body, method=method, headers={"Content-Type": "application/json"}
+    )
+    try:
+        response = urllib.request.urlopen(req, timeout=5)
+    except urllib.error.HTTPError as exc:
+        response = exc
+    with response:
+        raw = response.read()
+        assert response.status == status, (route, response.status, raw)
+        if raw and response.headers.get_content_type() == "application/json":
+            return json.loads(raw)
+        return raw
+
+
+def test_dashboard_archived_projects_and_duplicate_slugs(cli, tmp_path):
+    ws = _build_fixture_workspace(tmp_path)
+    archived = ws / "archived" / "proj-alpha"
+    _write_file(archived / "AGENTS.md", "# Older Alpha\n")
+    _write_file(archived / "tasks/task-one/progress.md", "---\nprogress: 0\n---\n# Older task\n")
+    _write_file(archived / "tasks/archived/old-task/req.md", "# Archived task\n")
+    _set_tree_mtime(ws / "proj-alpha", 1700000000)
+    _set_tree_mtime(ws / "proj-beta", 1700000001)
+    _set_tree_mtime(archived, 1700000002)
+
+    overview = json.loads(cli.ok("dashboard", str(ws), "--json"))
+    assert [(p["slug"], p["archived"], p["canArchive"]) for p in overview["projects"]] == [
+        ("proj-beta", False, True), ("proj-alpha", False, True), ("proj-alpha", True, True)
+    ]
+    assert overview["summary"] == {
+        "projectCount": 2, "archivedProjectCount": 1,
+        "activeTaskCount": 3, "archivedTaskCount": 1, "completedTaskCount": 1,
+        "inProgressTaskCount": 1, "notStartedTaskCount": 1, "averageProgress": 75,
+        "milestonesDone": 3, "milestonesTotal": 4,
+    }
+    single = json.loads(cli.ok("dashboard", str(archived), "--json"))
+    assert single["projects"][0]["archived"] is True
+    assert single["projects"][0]["canArchive"] is False
+    assert single["summary"]["projectCount"] == 0
+    assert single["summary"]["averageProgress"] is None
+
+    with _dashboard_server(cli, ws) as base:
+        project = "/api/project?project=proj-alpha"
+        task = "/api/task?project=proj-alpha&task=task-one"
+        assert _request(base, project)["project"]["name"] == "Project Alpha"
+        assert _request(base, project + "&archived=1")["project"]["name"] == "Older Alpha"
+        assert _request(base, task + "&projectArchived=false")["task"]["progress"] == 100
+        detail = _request(base, task + "&projectArchived=1")
+        assert detail["project"]["archived"] is True
+        assert detail["task"]["progress"] == 0
+        assert _request(base, "/projects/archived/proj-alpha/tasks/task-one")
+        assert _request(base, "/projects/archived/proj-alpha/tasks/archived/old-task")
+        _request(base, "/projects/archived/tasks/task-one", status=404)
+        _request(base, "/projects/archived/proj-alpha/tasks/archived", status=404)
+
+        body = {"type": "task", "project": "proj-alpha", "projectArchived": True, "task": "task-one"}
+        _request(base, "/api/archive", body)
+        assert (archived / "tasks/archived/task-one").is_dir()
+        assert (ws / "proj-alpha/tasks/task-one").is_dir()
+        _request(base, "/api/unarchive", body)
+        assert (archived / "tasks/task-one").is_dir()
+
+
+def test_archive_cli_paths_and_dry_run(cli, tmp_path):
+    ws = _build_fixture_workspace(tmp_path).resolve()
+    alpha = ws / "proj-alpha"
+    archived = ws / "archived/proj-alpha"
+    task = alpha / "tasks/task-one"
+    archived_task = alpha / "tasks/archived/task-one"
+    plan = json.loads(cli.ok("archive", str(alpha), "--dry-run", "--json"))
+    assert plan == {
+        "ok": True, "action": "archive", "type": "project", "slug": "proj-alpha",
+        "project": "proj-alpha", "task": None, "from": str(alpha), "to": str(archived),
+        "dryRun": True,
+    }
+    assert alpha.is_dir() and not archived.exists()
+    assert "Archived project proj-alpha" in cli.ok("archive", str(alpha))
+    assert not alpha.exists() and archived.is_dir()
+    assert "already archived" in cli.fail("archive", str(archived))
+    assert "Would unarchive" in cli.ok("unarchive", str(archived), "--dry-run")
+    assert archived.is_dir() and not alpha.exists()
+    cli.ok("unarchive", str(archived))
+    assert alpha.is_dir() and not archived.exists()
+    assert "not archived" in cli.fail("unarchive", str(alpha))
+
+    result = json.loads(cli.ok("archive", "./tasks/task-one", "--json", cwd=alpha))
+    assert result == {
+        "ok": True, "action": "archive", "type": "task", "slug": "task-one",
+        "project": "proj-alpha", "task": "task-one", "from": str(task), "to": str(archived_task),
+        "dryRun": False,
+    }
+    assert not task.exists() and (archived_task / "evidence.json").is_file()
+    cli.ok("unarchive", str(archived_task))
+    assert (task / "evidence.json").is_file() and not archived_task.exists()
+    archived_task.mkdir()
+    for action, source in [("archive", task), ("unarchive", archived_task)]:
+        assert "already exists" in cli.fail(action, str(source))
+        assert task.is_dir() and archived_task.is_dir()
+    cli.fail("archive", str(alpha / "tasks/archived"))
+    cli.fail("archive", str(task), "--type", "project")
+    cli.fail("archive", str(alpha / "AGENTS.md"))
+
+
+def test_archive_cli_slug_resolution(cli, tmp_path):
+    env = isolated_global_env(tmp_path)
+    home = Path(env["HOME"])
+    ws = _build_fixture_workspace(home)
+    alpha = ws / "proj-alpha"
+    _write_file(home / ".zest-dev/config.toml", '[dashboard]\nroots = ["~/workspace"]\n')
+    cli.ok("archive", "project", "proj-beta", env=env)
+    assert (ws / "archived/proj-beta").is_dir()
+    assert "already archived" in cli.fail("archive", "proj-beta", env=env)
+    cli.ok("unarchive", "proj-beta", env=env)
+    assert (ws / "proj-beta").is_dir()
+    cli.ok("archive", "proj-beta", "--root", str(ws), env=env)
+    cli.ok("unarchive", "project", "proj-beta", "-r", str(ws), env=env)
+    assert (ws / "proj-beta").is_dir()
+
+    for args, cwd in [
+        (["proj-alpha/task-one"], None),
+        (["proj-alpha", "task-one"], None),
+        (["task", "proj-alpha/task-one"], None),
+        (["task-one", "-p", "proj-alpha"], None),
+        (["task-one", "--project", str(alpha)], None),
+        (["task-one"], alpha),
+        (["task", "task-one"], alpha),
+    ]:
+        cli.ok("archive", *args, cwd=cwd, env=env)
+        assert (alpha / "tasks/archived/task-one").is_dir()
+        cli.ok("unarchive", *args, cwd=cwd, env=env)
+        assert (alpha / "tasks/task-one").is_dir()
+
+    (alpha / "tasks/proj-beta").mkdir()
+    assert "Ambiguous" in cli.fail("archive", "proj-beta", cwd=alpha, env=env)
+    cli.ok("archive", "proj-beta", "--type", "task", cwd=alpha, env=env)
+    assert (alpha / "tasks/archived/proj-beta").is_dir()
+    other = tmp_path / "other"
+    (other / "proj-beta/tasks").mkdir(parents=True)
+    assert "Ambiguous" in cli.fail("archive", "proj-beta", "-r", str(ws), str(other), env=env)
+    assert "Ambiguous" in cli.fail("archive", "proj-beta", "-r", str(ws), str(other), cwd=ws, env=env)
+    assert (ws / "proj-beta").is_dir() and (other / "proj-beta").is_dir()
+    assert "not found" in cli.fail("archive", "missing", env=env)
+
+
+def test_dashboard_archive_http_moves(cli, tmp_path):
+    ws = _build_fixture_workspace(tmp_path)
+    alpha = ws / "proj-alpha"
+    archived = ws / "archived/proj-alpha"
+    project = {"type": "project", "project": "proj-alpha"}
+    task = {**project, "type": "task", "task": "task-one"}
+    with _dashboard_server(cli, ws) as base:
+        moved = _request(base, "/api/archive", task)
+        assert moved["action"] == "archive" and moved["task"] == "task-one"
+        assert not (alpha / "tasks/task-one").exists()
+        assert (alpha / "tasks/archived/task-one").is_dir()
+        summary = _request(base, "/api/overview")["summary"]
+        assert summary["activeTaskCount"] == 2 and summary["archivedTaskCount"] == 2
+        assert _request(base, "/api/archive", task, status=400)["code"] == "ALREADY_ARCHIVED"
+        _request(base, "/api/unarchive", task)
+        assert (alpha / "tasks/task-one").is_dir()
+        assert not (alpha / "tasks/archived/task-one").exists()
+        assert _request(base, "/api/unarchive", task, status=400)["code"] == "NOT_ARCHIVED"
+
+        _request(base, "/api/archive", project)
+        assert archived.is_dir() and not alpha.exists()
+        overview = _request(base, "/api/overview")
+        assert overview["projects"][-1]["archived"] is True
+        assert overview["summary"] == {
+            "projectCount": 1, "archivedProjectCount": 1,
+            "activeTaskCount": 1, "archivedTaskCount": 0, "completedTaskCount": 0,
+            "inProgressTaskCount": 0, "notStartedTaskCount": 1, "averageProgress": None,
+            "milestonesDone": 0, "milestonesTotal": 0,
+        }
+        assert _request(base, "/api/archive", project, status=400)["code"] == "ALREADY_ARCHIVED"
+        assert _request(base, "/api/project?project=proj-alpha")["project"]["archived"] is True
+        _request(base, "/api/project?project=proj-alpha&archived=0", status=404)
+        _request(base, "/api/task?project=proj-alpha&task=task-one&projectArchived=0", status=404)
+        _request(base, "/api/unarchive", project)
+        assert alpha.is_dir() and not archived.exists()
+        assert _request(base, "/api/overview")["summary"]["projectCount"] == 2
+        (archived / "tasks").mkdir(parents=True)
+        for action in ["archive", "unarchive"]:
+            assert _request(base, f"/api/{action}", project, status=409)["code"] == "CONFLICT"
+        assert alpha.is_dir() and archived.is_dir()
+
+
+def test_dashboard_archive_http_guards(cli, tmp_path):
+    ws = _build_fixture_workspace(tmp_path)
+    alpha = ws / "proj-alpha"
+    project = {"type": "project", "project": "proj-alpha"}
+    with _dashboard_server(cli, alpha) as base:
+        assert _request(base, "/api/overview")["projects"][0]["canArchive"] is False
+        assert _request(base, "/api/archive", project, status=400)["code"] == "ROOT_ARCHIVE_FORBIDDEN"
+        for body in [
+            b"{", b"null", [], {}, {"type": "project", "project": " "},
+            {**project, "type": "task"}, {**project, "type": "other"},
+            {**project, "projectArchived": "true"},
+        ]:
+            assert _request(base, "/api/archive", body, status=400)["code"] == "INVALID_INPUT"
+        _request(base, "/api/archive", b" " * 65537, status=413)
+        for body in [
+            {**project, "project": "missing"}, {**project, "project": "../proj-beta"},
+            {**project, "type": "task", "task": "../../proj-beta"},
+        ]:
+            assert _request(base, "/api/archive", body, status=404)["code"] == "NOT_FOUND"
+        for method in ["GET", "HEAD", "PUT"]:
+            for route in ["/api/archive", "/api/unarchive"]:
+                _request(base, route, method=method, status=405)
+        _request(base, "/api/overview", project, status=405)
+        assert alpha.is_dir() and (ws / "proj-beta").is_dir()
+
+
+def test_archive_cli_new_container_and_symlink_guard(cli, tmp_path):
+    env = isolated_global_env(tmp_path)
+    home = Path(env["HOME"])
+    ws = home / "workspace"
+    task = ws / "solo/tasks/first"
+    task.mkdir(parents=True)
+    cli.ok("archive", "~/workspace/solo", "--dry-run", env=env)
+    assert not (ws / "archived").exists()
+    cli.ok("archive", ".", cwd=ws / "solo", env=env)
+    assert (ws / "archived/solo/tasks/first").is_dir()
+    cli.ok("unarchive", "solo", cwd=ws, env=env)
+    assert task.is_dir()
+    cli.ok("archive", "task", "first", cwd=task.parent, env=env)
+    cli.ok("unarchive", "first", cwd=task.parent / "archived", env=env)
+    assert task.is_dir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (task.parent / "archived").rmdir()
+    (task.parent / "archived").symlink_to(outside, target_is_directory=True)
+    with _dashboard_server(cli, ws) as base:
+        body = {"type": "task", "project": "solo", "task": "first"}
+        assert _request(base, "/api/archive", body, status=400)["code"] == "INVALID_INPUT"
+        assert task.is_dir() and not (outside / "first").exists()

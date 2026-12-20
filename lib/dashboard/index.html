@@ -72,8 +72,8 @@
         </select>
 
         <div class="pill-group" role="group" aria-label="Archive scope">
-          <button class="pill active" type="button" data-archive="active">Active</button>
-          <button class="pill" type="button" data-archive="all">All</button>
+          <button class="pill active" type="button" data-archive="all">All</button>
+          <button class="pill" type="button" data-archive="active">Active</button>
           <button class="pill" type="button" data-archive="archived">Archived</button>
         </div>
 
@@ -108,10 +108,15 @@
         <h2 id="drawer-title" class="drawer-title"></h2>
         <div id="drawer-meta" class="drawer-meta"></div>
       </div>
-      <button id="drawer-close" class="btn btn-ghost drawer-close" type="button" aria-label="Close (Esc)">✕</button>
+      <div class="drawer-header-actions">
+        <button id="drawer-archive-btn" class="btn btn-icon hidden" type="button"></button>
+        <button id="drawer-close" class="btn btn-ghost drawer-close" type="button" aria-label="Close (Esc)">✕</button>
+      </div>
     </div>
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
+
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <script src="/app.js"></script>
 </body>
