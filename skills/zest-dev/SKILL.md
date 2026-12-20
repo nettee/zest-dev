@@ -1,29 +1,69 @@
 ---
 name: zest-dev
-description: Create and advance Zest Dev Specs through overview, requirements, design, planning, and implementation.
+description: Organize cross-repo projects and tasks with lightweight docs and machine-readable progress tracking.
 ---
 
 # Zest Dev
 
-Zest Dev is a lightweight, human-interactive workflow for spec-driven development. Specs progress through `new → designed → planned → implemented`.
+Conventions for managing cross-repo **projects** and their **tasks**. Use the user's language for conversation and written documents while preserving code, commands, and established terms.
 
-There is one skill and the `zest-dev` CLI. Do not look for editor command entrypoints or Design Approach routes.
+## Project layout
 
-## Invariants
+A project is a lightweight context workspace (usually its own git repo), not a code repository.
 
-- Use the user's language for conversation and prose artifacts while preserving code, commands, quotations, and established terminology.
-- Use the `zest-dev` CLI to create, activate, and update Specs. Never create Spec files or edit frontmatter manually.
-- Statuses describe content maturity. After completing a Section Guide's contract, immediately run `zest-dev update active designed|planned|implemented` as appropriate.
-- Treat Specs with unsupported statuses or content structures as invalid input; do not migrate or reinterpret them.
-- Keep the Spec focused on requirement semantics and scope. Keep Design short. Keep implementation notes minimal. Always leave text verification proof when checks were run.
-- Before changing Spec content, read the active Spec and the repository sources material to that content.
-- Infer the requested outcome and continue until it is satisfied. Make reasonable reversible assumptions when they keep work moving, and state them. Ask only about consequential choices, blockers, or irreversible actions.
+```text
+<project>/
+├── AGENTS.md           # Concise entry point
+├── .gitignore          # Ignore repos/ and local secrets/artifacts
+├── repos/              # Symlinks to stable local repo clones
+├── docs/               # Current-state durable docs
+└── tasks/
+    ├── <slug>/         # Active tasks (kebab-case, no date prefix)
+    │   ├── req.md
+    │   ├── plan.md
+    │   └── progress.md
+    └── archived/
+        └── <slug>/     # Completed or closed tasks
+```
 
-## Section Guide routing
+### Placement boundaries
 
-Read the guides for the Spec content involved in the user's requested outcome:
+- **`AGENTS.md`**: Keep brief. Hold only the project goal, key rules/guardrails, repo map (`repos/*` → remote & role), and links to key `docs/` and active `tasks/`. Do not accumulate process logs or long delivery narratives.
+- **`docs/`**: Hold durable **current state** only (architecture, system/environment baselines, runbooks). Update in place when state changes; keep episodic history out.
+- **`repos/`**: Symlinks to existing local clones only; always gitignored.
+- **`tasks/`**: Hold all process-oriented work. When a task finishes or closes, move it to `tasks/archived/<slug>/` and update `AGENTS.md` references.
 
-- `overview.md`: Overview and Requirements contracts, plus new-Spec creation.
-- `design.md`: short Design contract.
-- `plan.md`: Plan and Progress contracts.
-- `implementation.md`: execution and Implementation File contract.
+## Task structure
+
+Every task under `tasks/<slug>/` uses three files with distinct ownership—avoid duplicating content across them:
+
+- **`req.md`**: Requirement scope and semantics (in/out of scope, key definitions, hard rules, acceptance criteria). For trivial tasks with little requirement ambiguity, keep it to a few lines.
+- **`plan.md`**: Technical approach, cross-repo changes, phases, and risks. Source of truth for design and decisions.
+- **`progress.md`**: Concise status dashboard, readable in **one screen**.
+
+Put raw evidence, logs, scripts, screenshots, or one-off runbooks in sibling files or folders inside `tasks/<slug>/` and link to them rather than embedding them in `progress.md`.
+
+### `progress.md` format
+
+Start `progress.md` with YAML frontmatter for programmatic aggregation across tasks:
+
+```yaml
+---
+progress: 60
+milestones:
+  - name: Milestone one
+    done: true
+  - name: Milestone two
+    done: false
+---
+```
+
+- `progress`: integer `0`–`100` representing overall completion.
+- `milestones`: ordered list of `{ name, done }` entries.
+- Update frontmatter whenever completion or milestones change.
+
+Keep the body short and scannable:
+
+1. One-line header links to `req.md`, `plan.md`, and relevant external issues/docs.
+2. Phased checklist—aim for one line per item (what landed + PR/commit anchor or brief outcome).
+3. Brief reverse-chronological changelog for material shifts or milestones only.

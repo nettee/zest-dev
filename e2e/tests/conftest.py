@@ -13,6 +13,7 @@ EXPECTED_SKILLS = [
     "cli-code-workers",
     "t3-task",
     "zest-dev",
+    "zest-dev-spec",
 ]
 SKILL_SECTION_FILES = ["overview.md", "design.md", "plan.md", "implementation.md"]
 
