@@ -19,6 +19,8 @@ const {
   loadIssueRepresentation
 } = require('../lib/spec-manager');
 const { installSkills, getGlobalSkillsDir } = require('../lib/skill-installer');
+const { scanWorkspace } = require('../lib/dashboard-scanner');
+const { startDashboardServer } = require('../lib/dashboard-server');
 const packageJson = require('../package.json');
 
 const program = new Command();
@@ -257,6 +259,62 @@ program
     try {
       const result = installSkills();
       console.log(yaml.dump(result));
+    } catch (error) {
+      console.error('Error:', error.message);
+      process.exit(1);
+    }
+  });
+
+function openBrowser(url) {
+  const platform = process.platform;
+  if (platform === 'darwin') {
+    spawnSync('open', [url], { stdio: 'ignore' });
+  } else if (platform === 'win32') {
+    spawnSync('cmd', ['/c', 'start', '', url], { stdio: 'ignore' });
+  } else {
+    spawnSync('xdg-open', [url], { stdio: 'ignore' });
+  }
+}
+
+// zest-dev dashboard [roots...]
+program
+  .command('dashboard [roots...]')
+  .alias('serve')
+  .description('Launch a local web dashboard aggregating projects and tasks')
+  .option('-p, --port <port>', 'Port to bind (0 for ephemeral)', '4177')
+  .option('-H, --host <host>', 'Host to bind', '127.0.0.1')
+  .option('--open', 'Open the dashboard in the default browser')
+  .option('--json', 'Output aggregated overview JSON and exit')
+  .action(async (roots, options) => {
+    try {
+      const targetRoots = roots && roots.length > 0 ? roots : [process.cwd()];
+      const overview = scanWorkspace(targetRoots);
+
+      if (options.json) {
+        console.log(JSON.stringify(overview, null, 2));
+        return;
+      }
+
+      const instance = await startDashboardServer(targetRoots, {
+        host: options.host,
+        port: Number(options.port)
+      });
+
+      const { summary } = overview;
+      console.log(`Zest Dev Dashboard running at ${instance.url}`);
+      console.log(
+        `Scanned ${summary.projectCount} projects (${summary.activeTaskCount} active tasks, ${summary.archivedTaskCount} archived).`
+      );
+
+      if (options.open) {
+        openBrowser(instance.url);
+      }
+
+      const shutdown = () => {
+        instance.close().then(() => process.exit(0));
+      };
+      process.once('SIGINT', shutdown);
+      process.once('SIGTERM', shutdown);
     } catch (error) {
       console.error('Error:', error.message);
       process.exit(1);
