@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task — Zest Dev Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="task-view-shell">
+    <header class="task-view-header">
+      <div class="task-view-nav">
+        <a href="/" class="task-view-back">← All</a>
+        <div id="task-breadcrumb" class="task-view-breadcrumb"></div>
+      </div>
+      <div class="task-view-actions">
+        <button id="live-btn" class="btn btn-xs task-view-live active" type="button" title="Toggle 5s auto-refresh">
+          <span class="live-dot" aria-hidden="true"></span>Live
+        </button>
+        <button id="refresh-btn" class="btn btn-secondary btn-xs" type="button" title="Refresh (r)">Refresh</button>
+        <button id="theme-btn" class="btn btn-ghost btn-xs" type="button" title="Toggle theme">Dark</button>
+      </div>
+    </header>
+
+    <div class="task-view-title-block">
+      <h1 id="task-title" class="task-view-title">Loading…</h1>
+      <div id="task-meta" class="task-view-meta"></div>
+    </div>
+
+    <div id="task-warnings"></div>
+
+    <main id="task-widgets" class="task-view-widgets">
+      <section class="task-view-card" data-widget="progress">
+        <div class="task-view-card-header">
+          <h2 class="section-heading">Progress</h2>
+          <strong id="progress-value" class="task-view-pct">—</strong>
+        </div>
+        <div class="progress-track task-view-track">
+          <div id="progress-bar" class="progress-fill empty" style="width: 0%"></div>
+        </div>
+        <div id="progress-sub" class="task-view-card-sub"></div>
+      </section>
+
+      <section class="task-view-card" data-widget="milestones">
+        <div class="task-view-card-header">
+          <h2 class="section-heading">Milestones</h2>
+          <span id="milestones-count" class="task-view-count">0 / 0</span>
+        </div>
+        <div id="milestones-body">
+          <p class="muted-text">Loading…</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/task.js"></script>
+</body>
+</html>

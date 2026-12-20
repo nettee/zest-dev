@@ -87,7 +87,7 @@ The `zest-dev` CLI manages spec files. Use it to inspect and update specs outsid
 | Command | Purpose |
 |---------|---------|
 | `zest-dev init` | Install packaged skills to `~/.agents/skills/` |
-| `zest-dev dashboard [roots...] [--port <port>] [--open] [--json]` | Launch a local web dashboard aggregating projects and tasks (alias: `serve`), or output JSON |
+| `zest-dev dashboard [roots...] [--port <port>] [--open] [--json]` | Launch a local web dashboard with global overview (`/`) and standalone per-task view (`/projects/<project>/tasks/<task>`) (alias: `serve`), or output JSON |
 | `zest-dev status` | View project status |
 | `zest-dev show <spec-id\|active>` | View spec content |
 | `zest-dev create <slug>` | Create new spec |
