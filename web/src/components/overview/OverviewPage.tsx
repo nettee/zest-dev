@@ -15,6 +15,7 @@ import {
 } from '../../lib/api';
 import {
   ALL_PROJECTS_VALUE,
+  collectOverviewHitl,
   filterProjects,
   filterTasksTimeline,
   type TimeGroupBlock
@@ -34,8 +35,8 @@ import { WarningsBanner } from '../WarningsBanner';
 import { DetailDrawer, type DrawerState } from './DetailDrawer';
 import { FilterToolbar } from './FilterToolbar';
 import { OverviewHeader } from './OverviewHeader';
+import { OverviewHitlPanel } from './OverviewHitlPanel';
 import { ProjectCard } from './ProjectCard';
-import { SummaryMetrics } from './SummaryMetrics';
 import { TimeGroupCard } from './TimeGroupCard';
 
 interface ArchiveActionParams {
@@ -407,10 +408,17 @@ export function OverviewPage({
     referenceNow
   ]);
 
-  const projectsWithTasks = useMemo(() => {
-    if (!overview) return 0;
-    return overview.projects.filter(p => !p.archived && p.tasks.length > 0).length;
-  }, [overview]);
+  const overviewHitl = useMemo(() => {
+    if (!overview) return null;
+    return collectOverviewHitl(overview.projects, {
+      search,
+      project: selectedProject,
+      archive: archiveScope
+    });
+  }, [overview, search, selectedProject, archiveScope]);
+
+  const hasHitlFilter =
+    Boolean(search.trim()) || selectedProject !== ALL_PROJECTS_VALUE;
 
   const isDrawerArchiveBusy = useMemo(() => {
     if (drawerState.kind === 'closed') return false;
@@ -579,7 +587,6 @@ export function OverviewPage({
 
       {overview && (
         <>
-          <SummaryMetrics summary={overview.summary} projectsWithTasks={projectsWithTasks} />
           <FilterToolbar
             searchInputRef={searchInputRef}
             projects={overview.projects}
@@ -597,6 +604,21 @@ export function OverviewPage({
             onSortChange={setSortOption}
             onReset={handleResetFilters}
           />
+          {overviewHitl && (
+            <OverviewHitlPanel
+              summary={overviewHitl}
+              hasFilter={hasHitlFilter}
+              now={referenceNow}
+              onSelectTask={(project: ProjectItem, task: TaskItem) =>
+                void openTaskDrawer(
+                  project.slug,
+                  task.slug,
+                  Boolean(task.archived),
+                  Boolean(project.archived)
+                )
+              }
+            />
+          )}
         </>
       )}
 

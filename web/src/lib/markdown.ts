@@ -1,9 +1,10 @@
 export type InlineNode =
   | { type: 'text'; text: string }
   | { type: 'code'; text: string }
-  | { type: 'link'; label: InlineNode[]; href: string; external: boolean }
+  | { type: 'link'; label: InlineNode[]; href: string; external: boolean; localPath?: string }
   | { type: 'strong'; children: InlineNode[] }
-  | { type: 'em'; children: InlineNode[] };
+  | { type: 'em'; children: InlineNode[] }
+  | { type: 'del'; children: InlineNode[] };
 
 export type ListItemNode = {
   checked?: boolean;
@@ -26,6 +27,84 @@ export function sanitizeUrl(rawUrl: string): string {
   return '#';
 }
 
+export function extractLocalPath(rawUrl: string): string | undefined {
+  const url = String(rawUrl || '').trim();
+  if (!url || url.startsWith('#') || url.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(url)) {
+    return undefined;
+  }
+  if (/^(?:\.\.?\/|[^/\s]+\/)/.test(url) || /^(?:req|plan|progress)\.md(?:[?#].*)?$/i.test(url)) {
+    return url;
+  }
+  return undefined;
+}
+
+export function resolveTaskDocTab(localPath: string): 'progress' | 'plan' | 'req' | null {
+  const match = localPath.trim().match(/^(?:\.\/)?(req|plan|progress)\.md(?:[?#].*)?$/i);
+  if (!match) return null;
+  return match[1].toLowerCase() as 'progress' | 'plan' | 'req';
+}
+
+function findClosingDelimiter(
+  text: string,
+  fromIndex: number,
+  delimiter: '**' | '*' | '~~'
+): number {
+  let i = fromIndex;
+  while (i < text.length) {
+    const ch = text[i];
+
+    // Skip over inline code spans so characters inside backticks do not close emphasis.
+    if (ch === '`') {
+      const closeTick = text.indexOf('`', i + 1);
+      if (closeTick !== -1) {
+        i = closeTick + 1;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+
+    // Skip over inline markdown links [label](url).
+    if (ch === '[') {
+      const linkMatch = text.slice(i).match(/^\[([^\]]+)\]\(([^)]+)\)/);
+      if (linkMatch) {
+        i += linkMatch[0].length;
+        continue;
+      }
+    }
+
+    if (delimiter === '*') {
+      // Skip over balanced **...** spans while searching for a single closing *.
+      if (text.startsWith('**', i)) {
+        const innerClose = findClosingDelimiter(text, i + 2, '**');
+        if (innerClose !== -1) {
+          i = innerClose + 2;
+          continue;
+        }
+        // Unbalanced ** — skip both asterisks so neither acts as a single *.
+        i += 2;
+        continue;
+      }
+      if (ch === '*' && text[i - 1] !== '*' && text[i + 1] !== '*') {
+        return i;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (text.startsWith(delimiter, i)) {
+      return i;
+    }
+    i += 1;
+  }
+
+  return -1;
+}
+
+function isBalancedEmphasisInner(inner: string): boolean {
+  return inner.length > 0 && !/^\s/.test(inner) && !/\s$/.test(inner);
+}
+
 export function parseInline(text: string): InlineNode[] {
   const nodes: InlineNode[] = [];
   let cursor = 0;
@@ -42,32 +121,57 @@ export function parseInline(text: string): InlineNode[] {
 
     const linkMatch = rest.match(/^\[([^\]]+)\]\(([^)]+)\)/);
     if (linkMatch) {
-      const href = sanitizeUrl(linkMatch[2]);
+      const rawHref = linkMatch[2];
+      const href = sanitizeUrl(rawHref);
+      const localPath = extractLocalPath(rawHref);
       nodes.push({
         type: 'link',
         label: parseInline(linkMatch[1]),
         href,
-        external: /^https?:/i.test(href)
+        external: /^https?:/i.test(href),
+        ...(localPath ? { localPath } : {})
       });
       cursor += linkMatch[0].length;
       continue;
     }
 
-    const strongMatch = rest.match(/^\*\*([^*]+)\*\*/);
-    if (strongMatch) {
-      nodes.push({ type: 'strong', children: parseInline(strongMatch[1]) });
-      cursor += strongMatch[0].length;
-      continue;
+    if (rest.startsWith('**')) {
+      const closeRel = findClosingDelimiter(rest, 2, '**');
+      if (closeRel !== -1) {
+        const inner = rest.slice(2, closeRel);
+        if (isBalancedEmphasisInner(inner)) {
+          nodes.push({ type: 'strong', children: parseInline(inner) });
+          cursor += closeRel + 2;
+          continue;
+        }
+      }
     }
 
-    const emMatch = rest.match(/^\*([^*]+)\*/);
-    if (emMatch) {
-      nodes.push({ type: 'em', children: parseInline(emMatch[1]) });
-      cursor += emMatch[0].length;
-      continue;
+    if (rest.startsWith('*') && !rest.startsWith('**')) {
+      const closeRel = findClosingDelimiter(rest, 1, '*');
+      if (closeRel !== -1) {
+        const inner = rest.slice(1, closeRel);
+        if (isBalancedEmphasisInner(inner)) {
+          nodes.push({ type: 'em', children: parseInline(inner) });
+          cursor += closeRel + 1;
+          continue;
+        }
+      }
     }
 
-    const nextSpecial = rest.slice(1).search(/[`[*]/);
+    if (rest.startsWith('~~')) {
+      const closeRel = findClosingDelimiter(rest, 2, '~~');
+      if (closeRel !== -1) {
+        const inner = rest.slice(2, closeRel);
+        if (isBalancedEmphasisInner(inner)) {
+          nodes.push({ type: 'del', children: parseInline(inner) });
+          cursor += closeRel + 2;
+          continue;
+        }
+      }
+    }
+
+    const nextSpecial = rest.slice(1).search(/[`[*~]/);
     const chunkEnd = nextSpecial === -1 ? rest.length : nextSpecial + 1;
     const chunk = rest.slice(0, chunkEnd);
     const prev = nodes[nodes.length - 1];

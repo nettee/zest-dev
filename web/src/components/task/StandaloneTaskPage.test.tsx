@@ -34,7 +34,7 @@ function makeTaskDetail(archived = false): TaskDetailResponse {
       updatedAt: '2026-12-20T09:30:00.000Z'
     },
     documents: {
-      progress: '# Progress Body\n\nTracking work.',
+      progress: '# Progress Body\n\nTracking work.\n\n## Checklist\n\n- [x] Setup lint\n- [ ] Add unit tests',
       plan: '# Plan Body\n\nUse oxlint.',
       req: '# Req Body\n\nRequire gates.'
     },
@@ -132,15 +132,14 @@ describe('StandaloneTaskPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Implement CI' })).toBeInTheDocument();
     expect(screen.getByText('75%')).toBeInTheDocument();
-    expect(screen.getByText('1/2')).toBeInTheDocument();
-    expect(screen.getByText('No pending decisions or actions')).toBeInTheDocument();
-    expect(screen.queryByText('Checklist 3/4')).not.toBeInTheDocument();
-    expect(document.title).toBe('Implement CI — alpha · Zest Dev');
-
-    await user.click(screen.getByRole('button', { name: /75%/i }));
-    expect(await screen.findByText('Checklist 3/4')).toBeInTheDocument();
+    expect(screen.getAllByText('1/2')).toHaveLength(2);
     expect(screen.getByText('Lint setup')).toBeInTheDocument();
     expect(screen.getByText('Unit tests')).toBeInTheDocument();
+    expect(screen.getByText('No pending decisions or actions')).toBeInTheDocument();
+    expect(screen.getByText('Setup lint')).toBeInTheDocument();
+    expect(screen.getByText('Add unit tests')).toBeInTheDocument();
+    expect(screen.queryByText('Progress Body')).not.toBeInTheDocument();
+    expect(document.title).toBe('Implement CI — alpha · Zest Dev');
 
     await user.click(screen.getByRole('button', { name: /Documents/i }));
     expect(await screen.findByText('Progress Body')).toBeInTheDocument();
