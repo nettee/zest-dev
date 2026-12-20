@@ -37,8 +37,8 @@ A project is a lightweight context workspace (usually its own git repo), not a c
 
 Every task under `tasks/<slug>/` uses three files with distinct ownership—avoid duplicating content across them:
 
-- **`req.md`**: Requirement scope and semantics (in/out of scope, key definitions, hard rules, acceptance criteria). For trivial tasks with little requirement ambiguity, keep it to a few lines.
-- **`plan.md`**: Technical approach, cross-repo changes, phases, and risks. Source of truth for design and decisions.
+- **`req.md`**: Confirmed user intent only—record what the user explicitly stated or aligned on, and never pad with unconfirmed scope, background, or acceptance criteria. No fixed template: for a simple, clear task, a single sentence is enough (proceed without an alignment round); for a complex or ambiguous task, align with the user first and record only the agreed conclusions, updating them if requirements change.
+- **`plan.md`**: Technical approach, cross-repo changes, phases, risks, plus your own design choices and working assumptions. Source of truth for design and decisions.
 - **`progress.md`**: Concise status dashboard, readable in **one screen**.
 
 Put raw evidence, logs, scripts, screenshots, or one-off runbooks in sibling files or folders inside `tasks/<slug>/` and link to them rather than embedding them in `progress.md`.

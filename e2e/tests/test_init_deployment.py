@@ -49,7 +49,11 @@ def test_default_global_init_installs_all_packaged_skills(cli):
         "tasks/archived/",
         "Task structure",
         "req.md",
+        "Confirmed user intent only",
+        "No fixed template",
+        "proceed without an alignment round",
         "plan.md",
+        "working assumptions",
         "progress.md",
         "progress:",
         "milestones:",
@@ -59,6 +63,7 @@ def test_default_global_init_installs_all_packaged_skills(cli):
         "4177",
     ]:
         assert expected_snippet in project_skill_content
+    assert "Requirement scope and semantics" not in project_skill_content
 
     spec_skill_dir = skills_dir / "zest-dev-spec"
     for filename in SKILL_SECTION_FILES:
