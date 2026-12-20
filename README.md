@@ -80,7 +80,7 @@ Zest Dev packages two distinct skills:
 
 ## CLI Reference
 
-The `zest-dev` CLI manages spec files. Use it to inspect and update specs outside of Claude.
+The `zest-dev` CLI manages projects, tasks, and spec files.
 
 ### Commands
 
@@ -88,6 +88,8 @@ The `zest-dev` CLI manages spec files. Use it to inspect and update specs outsid
 |---------|---------|
 | `zest-dev init` | Install packaged skills to `~/.agents/skills/` |
 | `zest-dev dashboard [roots...] [--host <host>] [--port <port>] [--open] [--json]` | Launch a local web dashboard with global overview (`/`) and standalone per-task view (`/projects/<project>/tasks/<task>`) (alias: `serve`), or output JSON |
+| `zest-dev archive <target> [extra] [--dry-run] [--json]` | Move a project or task into its sibling `archived/` directory |
+| `zest-dev unarchive <target> [extra] [--dry-run] [--json]` | Restore a project or task to its original directory |
 | `zest-dev status` | View project status |
 | `zest-dev show <spec-id\|active>` | View spec content |
 | `zest-dev create <slug>` | Create new spec |
@@ -97,6 +99,20 @@ The `zest-dev` CLI manages spec files. Use it to inspect and update specs outsid
 | `zest-dev create-branch` | Create a git branch from the active change spec |
 | `zest-dev dump <spec-id\|path\|active> [--dry-run]` | Archive a directory Spec or standalone dated Markdown record as an issue representation or GitHub issue |
 | `zest-dev load [issue] [--from-file <path>]` | Reconstruct a spec from an issue representation or GitHub issue |
+
+### Archiving projects and tasks
+
+Both commands accept a directory path or a slug. Project slugs use the dashboard roots configured below. Pass `--root <roots...>` after the target to override them. A bare slug can also refer to a task in the current project. Use `project`, `task`, or `--type` to resolve ambiguity, or pass an explicit path when multiple roots contain the same project.
+
+```bash
+zest-dev archive project my-project --root ~/workspace --dry-run
+zest-dev archive my-project/first-task
+zest-dev unarchive first-task --project my-project
+zest-dev archive ./tasks/first-task --json
+zest-dev unarchive ./tasks/archived/first-task
+```
+
+Archiving moves the entire directory to `archived/<project>` or `tasks/archived/<task>`. Both commands refuse to overwrite an existing destination. Archived projects remain visible in the dashboard and are excluded from active workspace totals.
 
 ### Dashboard Configuration
 
