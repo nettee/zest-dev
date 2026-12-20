@@ -122,6 +122,37 @@ jobs:
       - name: Run archive specs script tests
         run: pnpm test:ci-archive-specs
 
+  dashboard-ui:
+    name: Dashboard UI (Typecheck, Test, Build)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install dashboard UI dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Typecheck dashboard UI
+        run: pnpm --dir web typecheck
+
+      - name: Run dashboard UI unit tests
+        run: pnpm --dir web test
+
+      - name: Build dashboard UI
+        run: pnpm --dir web build
+
   test-local:
     name: Integration Test (Local)
     runs-on: ubuntu-latest

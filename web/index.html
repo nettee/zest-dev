@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="kumo" data-mode="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zest Dev Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('zest-dashboard-theme');
+        const mode = saved === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', 'kumo');
+        document.documentElement.setAttribute('data-mode', mode);
+      } catch {
+        document.documentElement.setAttribute('data-theme', 'kumo');
+        document.documentElement.setAttribute('data-mode', 'light');
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

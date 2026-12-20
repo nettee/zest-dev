@@ -1,0 +1,221 @@
+@import "tailwindcss";
+@source "../../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
+@import "@cloudflare/kumo/styles/tailwind";
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-kumo-canvas);
+    color: var(--text-color-kumo-default);
+    font-family:
+      -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family:
+      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+      "Liberation Mono", monospace;
+  }
+}
+
+/* Scoped prose styling for MarkdownView using Kumo semantic tokens only */
+.zest-markdown {
+  font-size: 13.5px;
+  line-height: 1.68;
+  color: var(--text-color-kumo-default);
+  word-break: break-word;
+}
+
+.zest-markdown > :first-child {
+  margin-top: 0;
+}
+
+.zest-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.zest-markdown h1,
+.zest-markdown h2,
+.zest-markdown h3,
+.zest-markdown h4 {
+  color: var(--text-color-kumo-strong);
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.zest-markdown h1 {
+  font-size: 17px;
+  margin: 18px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--color-kumo-line);
+}
+
+.zest-markdown h2 {
+  font-size: 15px;
+  margin: 16px 0 8px;
+}
+
+.zest-markdown h3 {
+  font-size: 13.5px;
+  margin: 14px 0 6px;
+}
+
+.zest-markdown h4 {
+  font-size: 12.5px;
+  margin: 12px 0 6px;
+  color: var(--text-color-kumo-subtle);
+}
+
+.zest-markdown p {
+  margin: 8px 0;
+}
+
+.zest-markdown ul,
+.zest-markdown ol {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+
+.zest-markdown ul {
+  list-style-type: disc;
+}
+
+.zest-markdown ol {
+  list-style-type: decimal;
+}
+
+.zest-markdown li {
+  margin: 3px 0;
+}
+
+.zest-markdown li.zest-md-check {
+  list-style: none;
+  margin-left: -20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.zest-markdown code {
+  background-color: var(--color-kumo-tint);
+  color: var(--text-color-kumo-strong);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 12px;
+}
+
+.zest-markdown pre {
+  background-color: var(--color-kumo-recessed);
+  border: 1px solid var(--color-kumo-line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 10px 0;
+}
+
+.zest-markdown pre code {
+  background: transparent;
+  padding: 0;
+  color: var(--text-color-kumo-default);
+}
+
+.zest-markdown a {
+  color: var(--text-color-kumo-link);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.zest-markdown a:hover {
+  text-decoration: underline;
+}
+
+.zest-markdown blockquote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--color-kumo-interact);
+  color: var(--text-color-kumo-subtle);
+  background-color: var(--color-kumo-recessed);
+  border-radius: 0 8px 8px 0;
+}
+
+.zest-markdown .zest-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 10px 0;
+  border: 1px solid var(--color-kumo-line);
+  border-radius: 8px;
+}
+
+.zest-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.zest-markdown th,
+.zest-markdown td {
+  border-bottom: 1px solid var(--color-kumo-line);
+  border-right: 1px solid var(--color-kumo-line);
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.zest-markdown tr:last-child td {
+  border-bottom: none;
+}
+
+.zest-markdown th:last-child,
+.zest-markdown td:last-child {
+  border-right: none;
+}
+
+.zest-markdown th {
+  background-color: var(--color-kumo-recessed);
+  color: var(--text-color-kumo-strong);
+  font-weight: 600;
+}
+
+.zest-markdown hr {
+  border: none;
+  border-top: 1px solid var(--color-kumo-line);
+  margin: 14px 0;
+}
+
+@keyframes zest-pulse-dot {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.zest-live-pulse {
+  animation: zest-pulse-dot 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zest-live-pulse {
+    animation: none;
+  }
+}
+
+/* Ensure Kumo Toasty notifications appear above the detail drawer (z-50). */
+[role="region"][aria-label="Notifications"] {
+  z-index: 70;
+}
