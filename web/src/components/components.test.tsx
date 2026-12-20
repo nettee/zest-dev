@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { ArchiveIconButton } from './ArchiveButton';
+import { ArchiveActionMenu, ArchiveIconButton } from './ArchiveButton';
 import { ChecklistCard } from './ChecklistCard';
 import { HumanInTheLoopCard } from './HumanInTheLoopCard';
 import { MarkdownView } from './MarkdownView';
@@ -100,6 +100,36 @@ describe('ArchiveIconButton', () => {
     const restoreBtn = screen.getByRole('button', { name: 'Unarchive task Demo' });
     expect(restoreBtn).toHaveAttribute('aria-disabled', 'true');
     expect(restoreBtn).toHaveAttribute('aria-busy', 'true');
+  });
+});
+
+describe('ArchiveActionMenu', () => {
+  it('opens menu before firing archive action, supports unarchive project, and disables when busy', async () => {
+    const user = userEvent.setup();
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <ArchiveActionMenu archived={false} entityType="task" onToggle={onToggle} />
+    );
+
+    const taskTrigger = screen.getByRole('button', { name: 'Task actions' });
+    await user.click(taskTrigger);
+    expect(onToggle).not.toHaveBeenCalled();
+
+    const archiveItem = await screen.findByRole('menuitem', { name: 'Archive task' });
+    await user.click(archiveItem);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+
+    rerender(<ArchiveActionMenu archived={true} entityType="project" onToggle={onToggle} />);
+    const projectTrigger = screen.getByRole('button', { name: 'Project actions' });
+    await user.click(projectTrigger);
+    expect(await screen.findByRole('menuitem', { name: 'Unarchive project' })).toBeInTheDocument();
+
+    rerender(
+      <ArchiveActionMenu archived={true} entityType="project" busy={true} onToggle={onToggle} />
+    );
+    const busyTrigger = screen.getByRole('button', { name: 'Project actions' });
+    expect(busyTrigger).toHaveAttribute('aria-disabled', 'true');
+    expect(busyTrigger).toHaveAttribute('aria-busy', 'true');
   });
 });
 
@@ -206,7 +236,13 @@ describe('ProgressMilestonesCard', () => {
 
 describe('HumanInTheLoopCard', () => {
   it('renders calm empty state when there are no decisions or actions', () => {
-    render(<HumanInTheLoopCard humanInTheLoop={{ decisions: [], actions: [] }} />);
+    const { container } = render(
+      <HumanInTheLoopCard humanInTheLoop={{ decisions: [], actions: [] }} />
+    );
+    expect(container.querySelector('[data-widget="human-in-the-loop"]')).toHaveAttribute(
+      'data-tone',
+      'clear'
+    );
     expect(screen.getByText('No pending decisions or actions')).toBeInTheDocument();
     expect(screen.queryByText('Needs Decision')).not.toBeInTheDocument();
     expect(screen.queryByText('Needs Action')).not.toBeInTheDocument();
@@ -214,7 +250,7 @@ describe('HumanInTheLoopCard', () => {
 
   it('renders decisions and actions open by default and toggles collapse on click', async () => {
     const user = userEvent.setup();
-    render(
+    const { container } = render(
       <HumanInTheLoopCard
         humanInTheLoop={{
           decisions: ['Approve [PR #2094](https://example.com/pr/2094) for `prod`.'],
@@ -223,6 +259,10 @@ describe('HumanInTheLoopCard', () => {
       />
     );
 
+    expect(container.querySelector('[data-widget="human-in-the-loop"]')).toHaveAttribute(
+      'data-tone',
+      'warning'
+    );
     expect(screen.getByText('1 Decision')).toBeInTheDocument();
     expect(screen.getByText('1 Action')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
@@ -242,8 +282,8 @@ describe('HumanInTheLoopCard', () => {
     expect(await screen.findByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
   });
 
-  it('renders only the non-empty section', () => {
-    render(
+  it('renders only the non-empty section with action-only info tone', () => {
+    const { rerender, container } = render(
       <HumanInTheLoopCard
         humanInTheLoop={{
           decisions: ['Pick rollout window.'],
@@ -252,9 +292,30 @@ describe('HumanInTheLoopCard', () => {
       />
     );
 
+    expect(container.querySelector('[data-widget="human-in-the-loop"]')).toHaveAttribute(
+      'data-tone',
+      'warning'
+    );
     expect(screen.getByText('1 Decision')).toBeInTheDocument();
     expect(screen.queryByText('Needs Action')).not.toBeInTheDocument();
     expect(screen.getByText('Pick rollout window.')).toBeInTheDocument();
+
+    rerender(
+      <HumanInTheLoopCard
+        humanInTheLoop={{
+          decisions: [],
+          actions: ['Merge PR #2340.']
+        }}
+      />
+    );
+
+    expect(container.querySelector('[data-widget="human-in-the-loop"]')).toHaveAttribute(
+      'data-tone',
+      'info'
+    );
+    expect(screen.getByText('1 Action')).toBeInTheDocument();
+    expect(screen.queryByText('Needs Decision')).not.toBeInTheDocument();
+    expect(screen.getByText('Merge PR #2340.')).toBeInTheDocument();
   });
 });
 

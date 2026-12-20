@@ -203,12 +203,26 @@ describe('StandaloneTaskPage', () => {
     renderStandalone();
     await screen.findByRole('heading', { name: 'Implement CI' });
 
-    await user.click(screen.getByRole('button', { name: 'Archive task Implement CI' }));
+    expect(
+      screen.queryByRole('button', { name: 'Archive task Implement CI' })
+    ).not.toBeInTheDocument();
+
+    const liveBtn = screen.getByRole('button', { name: 'Live' });
+    const refreshBtn = screen.getByRole('button', { name: 'Refresh task' });
+    expect(liveBtn.nextElementSibling).toBe(refreshBtn);
+
+    await user.click(screen.getByRole('button', { name: 'Task actions' }));
+    expect(fetchMock).not.toHaveBeenCalledWith('/api/archive', expect.anything());
+
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive task' }));
 
     await waitFor(() => {
       expect(window.location.pathname).toBe('/projects/alpha/tasks/archived/task-one');
     });
     expect(await screen.findByText('Archived')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Task actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Unarchive task' })).toBeInTheDocument();
   });
 
   it('displays Task Unavailable when task fetch fails', async () => {

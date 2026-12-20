@@ -19,7 +19,7 @@ import type {
   TaskDetailResponse,
   TaskRoute
 } from '../../types/dashboard';
-import { ArchiveIconButton } from '../ArchiveButton';
+import { ArchiveActionMenu } from '../ArchiveButton';
 import { BrandMark } from '../BrandMark';
 import { TaskDetailContent } from '../TaskDetailContent';
 import { ThemeToggle } from '../ThemeToggle';
@@ -275,7 +275,19 @@ export function StandaloneTaskPage({
           </div>
         </div>
 
-        <ThemeToggle isDark={isDark} onToggle={onToggleTheme} size="sm" />
+        <div className="flex shrink-0 items-center gap-1.5">
+          {task && (
+            <ArchiveActionMenu
+              archived={isTaskArchived}
+              entityType="task"
+              busy={archiving}
+              variant="secondary"
+              size="sm"
+              onToggle={() => void handleToggleArchive()}
+            />
+          )}
+          <ThemeToggle isDark={isDark} onToggle={onToggleTheme} size="sm" />
+        </div>
       </header>
 
       {/* Title & Sync Bar */}
@@ -327,16 +339,6 @@ export function StandaloneTaskPage({
               />
               Live
             </button>
-
-            {task && (
-              <ArchiveIconButton
-                archived={isTaskArchived}
-                label={`task ${task.title}`}
-                busy={archiving}
-                size="sm"
-                onClick={() => void handleToggleArchive()}
-              />
-            )}
 
             <Button
               type="button"
