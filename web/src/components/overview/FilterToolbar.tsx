@@ -3,16 +3,44 @@ import { InputGroup } from '@cloudflare/kumo/components/input-group';
 import { Select } from '@cloudflare/kumo/components/select';
 import { Surface } from '@cloudflare/kumo/components/surface';
 import { Tabs } from '@cloudflare/kumo/components/tabs';
-import { ArrowCounterClockwiseIcon, MagnifyingGlassIcon, XIcon } from '@phosphor-icons/react';
+import {
+  ArrowCounterClockwiseIcon,
+  ClockCounterClockwiseIcon,
+  FoldersIcon,
+  MagnifyingGlassIcon,
+  XIcon
+} from '@phosphor-icons/react';
 import { useMemo, type RefObject } from 'react';
 import { ALL_PROJECTS_VALUE } from '../../lib/filters';
 import { projectKey } from '../../lib/routes';
 import type {
   ArchiveScopeFilter,
+  OverviewViewMode,
   ProjectItem,
   TaskSortOption,
   TaskStatusFilter
 } from '../../types/dashboard';
+
+const VIEW_MODE_TABS = [
+  {
+    value: 'projects',
+    label: (
+      <span className="inline-flex items-center gap-1.5">
+        <FoldersIcon size={14} aria-hidden="true" />
+        <span>By Project</span>
+      </span>
+    )
+  },
+  {
+    value: 'timeline',
+    label: (
+      <span className="inline-flex items-center gap-1.5">
+        <ClockCounterClockwiseIcon size={14} aria-hidden="true" />
+        <span>By Time</span>
+      </span>
+    )
+  }
+];
 
 const ARCHIVE_TABS = [
   { value: 'all', label: 'All' },
@@ -39,11 +67,13 @@ const SORT_ITEMS: Array<{ value: TaskSortOption; label: string }> = [
 export function FilterToolbar({
   searchInputRef,
   projects,
+  viewMode,
   search,
   selectedProject,
   archiveScope,
   statusFilter,
   sortOption,
+  onViewModeChange,
   onSearchChange,
   onProjectChange,
   onArchiveChange,
@@ -53,11 +83,13 @@ export function FilterToolbar({
 }: {
   searchInputRef: RefObject<HTMLInputElement | null>;
   projects: ProjectItem[];
+  viewMode: OverviewViewMode;
   search: string;
   selectedProject: string;
   archiveScope: ArchiveScopeFilter;
   statusFilter: TaskStatusFilter;
   sortOption: TaskSortOption;
+  onViewModeChange: (mode: OverviewViewMode) => void;
   onSearchChange: (value: string) => void;
   onProjectChange: (value: string) => void;
   onArchiveChange: (value: ArchiveScopeFilter) => void;
@@ -100,54 +132,68 @@ export function FilterToolbar({
 
   return (
     <Surface className="mb-5 flex flex-col gap-3 rounded-xl border border-kumo-line bg-kumo-base p-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:p-3.5">
-      <div className="flex items-center gap-2">
-        <InputGroup size="base" className="min-w-0 flex-1 bg-kumo-recessed/60">
-          <InputGroup.Addon>
-            <MagnifyingGlassIcon size={15} className="text-kumo-subtle" aria-hidden="true" />
-          </InputGroup.Addon>
-          <InputGroup.Input
-            ref={searchInputRef}
-            type="search"
-            value={search}
-            onChange={event => onSearchChange(event.target.value)}
-            placeholder="Search projects, tasks, milestones, repos…"
-            aria-label="Search projects, tasks, milestones, repos"
-            autoComplete="off"
-          />
-          <InputGroup.Addon align="end">
-            {search ? (
-              <InputGroup.Button
-                type="button"
-                variant="ghost"
-                shape="square"
-                size="xs"
-                aria-label="Clear search"
-                onClick={() => {
-                  onSearchChange('');
-                  searchInputRef.current?.focus();
-                }}
-                icon={<XIcon size={13} />}
-              />
-            ) : (
-              <kbd className="hidden rounded border border-kumo-line bg-kumo-base px-1.5 py-0.5 text-[11px] font-medium text-kumo-subtle sm:inline-block">
-                /
-              </kbd>
-            )}
-          </InputGroup.Addon>
-        </InputGroup>
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <InputGroup size="base" className="min-w-0 flex-1 bg-kumo-recessed/60">
+            <InputGroup.Addon>
+              <MagnifyingGlassIcon size={15} className="text-kumo-subtle" aria-hidden="true" />
+            </InputGroup.Addon>
+            <InputGroup.Input
+              ref={searchInputRef}
+              type="search"
+              value={search}
+              onChange={event => onSearchChange(event.target.value)}
+              placeholder="Search projects, tasks, milestones, repos…"
+              aria-label="Search projects, tasks, milestones, repos"
+              autoComplete="off"
+            />
+            <InputGroup.Addon align="end">
+              {search ? (
+                <InputGroup.Button
+                  type="button"
+                  variant="ghost"
+                  shape="square"
+                  size="xs"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    onSearchChange('');
+                    searchInputRef.current?.focus();
+                  }}
+                  icon={<XIcon size={13} />}
+                />
+              ) : (
+                <kbd className="hidden rounded border border-kumo-line bg-kumo-base px-1.5 py-0.5 text-[11px] font-medium text-kumo-subtle sm:inline-block">
+                  /
+                </kbd>
+              )}
+            </InputGroup.Addon>
+          </InputGroup>
 
-        {hasActiveFilters && (
-          <Button
-            type="button"
-            variant="ghost"
+          {hasActiveFilters && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onReset}
+              className="shrink-0 text-kumo-subtle hover:text-kumo-strong"
+              icon={<ArrowCounterClockwiseIcon size={13} />}
+            >
+              <span className="hidden sm:inline">Reset</span>
+            </Button>
+          )}
+        </div>
+
+        <div className="no-scrollbar -mx-0.5 shrink-0 overflow-x-auto px-0.5">
+          <Tabs
+            variant="segmented"
             size="sm"
-            onClick={onReset}
-            className="shrink-0 text-kumo-subtle hover:text-kumo-strong"
-            icon={<ArrowCounterClockwiseIcon size={13} />}
-          >
-            <span className="hidden sm:inline">Reset</span>
-          </Button>
-        )}
+            aria-label="View mode"
+            tabs={VIEW_MODE_TABS}
+            value={viewMode}
+            onValueChange={val => onViewModeChange(val as OverviewViewMode)}
+            className="w-max"
+          />
+        </div>
       </div>
 
       <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">

@@ -154,3 +154,13 @@ export type TaskSortOption =
 export type DocumentTabKey = 'progress' | 'plan' | 'req';
 
 export type ThemeMode = 'light' | 'dark';
+
+export type OverviewViewMode = 'projects' | 'timeline';
+
+export type TimeGroupKey =
+  | 'today'
+  | 'yesterday'
+  | 'last-7-days'
+  | 'last-30-days'
+  | 'earlier'
+  | 'unknown';

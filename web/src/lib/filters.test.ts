@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectItem, TaskItem } from '../types/dashboard';
 import {
   ALL_PROJECTS_VALUE,
+  classifyTimeGroup,
   filterProjects,
+  filterTasksTimeline,
   matchesSearch,
   matchesStatus,
   sortTasks
@@ -165,5 +167,307 @@ describe('filters', () => {
     expect(archivedScope.activeBlocks[0].archivedTasks).toHaveLength(1);
     expect(archivedScope.activeBlocks[0].forceExpandArchivedTasks).toBe(true);
     expect(archivedScope.autoExpandArchivedSection).toBe(true);
+  });
+
+  describe('classifyTimeGroup', () => {
+    const localIso = (y: number, m: number, d: number, hh = 12, mm = 0) =>
+      new Date(y, m - 1, d, hh, mm).toISOString();
+
+    it('classifies local calendar days accurately including skew, boundaries, and invalid input', () => {
+      const now = new Date(2026, 11, 20, 18, 30);
+
+      expect(classifyTimeGroup(localIso(2026, 12, 20, 0, 5), now)).toBe('today');
+      expect(classifyTimeGroup(localIso(2026, 12, 20, 18, 29), now)).toBe('today');
+      // Future clock skew absorbs into today
+      expect(classifyTimeGroup(localIso(2026, 12, 21, 0, 1), now)).toBe('today');
+
+      expect(classifyTimeGroup(localIso(2026, 12, 19, 23, 59), now)).toBe('yesterday');
+      expect(classifyTimeGroup(localIso(2026, 12, 18, 12, 0), now)).toBe('last-7-days');
+      expect(classifyTimeGroup(localIso(2026, 12, 13, 0, 0), now)).toBe('last-7-days');
+      expect(classifyTimeGroup(localIso(2026, 12, 12, 23, 59), now)).toBe('last-30-days');
+      expect(classifyTimeGroup(localIso(2026, 11, 20, 0, 0), now)).toBe('last-30-days');
+      expect(classifyTimeGroup(localIso(2026, 11, 19, 23, 59), now)).toBe('earlier');
+
+      expect(classifyTimeGroup(null, now)).toBe('unknown');
+      expect(classifyTimeGroup('not-a-date', now)).toBe('unknown');
+    });
+
+    it('handles year boundary for yesterday', () => {
+      const janFirst = new Date(2027, 0, 1, 0, 10);
+      expect(classifyTimeGroup(localIso(2026, 12, 31, 23, 50), janFirst)).toBe('yesterday');
+      expect(classifyTimeGroup(localIso(2026, 12, 25, 10, 0), janFirst)).toBe('last-7-days');
+    });
+  });
+
+  describe('filterTasksTimeline', () => {
+    const localIso = (y: number, m: number, d: number, hh = 12, mm = 0) =>
+      new Date(y, m - 1, d, hh, mm).toISOString();
+    const now = new Date(2026, 11, 20, 18, 30);
+
+    function makeFixtureProjects(): ProjectItem[] {
+      return [
+        makeProject({
+          slug: 'alpha',
+          name: 'Alpha',
+          repos: ['alpha-api'],
+          tasks: [
+            makeTask({
+              slug: 'shared-slug',
+              projectSlug: 'alpha',
+              title: 'Alpha Shared',
+              progress: 40,
+              updatedAt: localIso(2026, 12, 20, 15, 0)
+            }),
+            makeTask({
+              slug: 'done-today',
+              projectSlug: 'alpha',
+              title: 'Done Today',
+              progress: 100,
+              updatedAt: localIso(2026, 12, 20, 16, 0)
+            }),
+            makeTask({
+              slug: 'not-started-week',
+              projectSlug: 'alpha',
+              title: 'Not Started Week',
+              progress: 0,
+              updatedAt: localIso(2026, 12, 16, 9, 0)
+            }),
+            makeTask({
+              slug: 'arch-task',
+              projectSlug: 'alpha',
+              archived: true,
+              title: 'Archived Task',
+              progress: 100,
+              updatedAt: localIso(2026, 12, 19, 10, 0)
+            })
+          ]
+        }),
+        makeProject({
+          slug: 'beta',
+          name: 'Beta',
+          tasks: [
+            makeTask({
+              slug: 'shared-slug',
+              projectSlug: 'beta',
+              title: 'Beta Shared',
+              progress: 80,
+              milestones: [{ name: 'Deploy Check', done: false }],
+              updatedAt: localIso(2026, 12, 20, 14, 0)
+            }),
+            makeTask({
+              slug: 'no-date',
+              projectSlug: 'beta',
+              title: 'Undated Task',
+              progress: null,
+              warnings: ['Missing progress.md'],
+              updatedAt: null
+            })
+          ]
+        }),
+        makeProject({
+          slug: 'legacy',
+          name: 'Legacy',
+          archived: true,
+          tasks: [
+            makeTask({
+              slug: 'legacy-active-flag',
+              projectSlug: 'legacy',
+              archived: false,
+              title: 'Inside Archived Project',
+              progress: 100,
+              updatedAt: localIso(2026, 12, 20, 11, 0)
+            })
+          ]
+        })
+      ];
+    }
+
+    it('flattens tasks across projects, computes stats/subtitles, keeps unique keys, and separates effectively archived tasks', () => {
+      const result = filterTasksTimeline(
+        makeFixtureProjects(),
+        {
+          search: '',
+          project: ALL_PROJECTS_VALUE,
+          archive: 'all',
+          status: 'all',
+          sort: 'default'
+        },
+        now
+      );
+
+      expect(result.hasAnyMatch).toBe(true);
+      expect(result.autoExpandArchivedSection).toBe(false);
+      expect(result.activeGroups.map(g => g.key)).toEqual(['today', 'last-7-days', 'unknown']);
+      expect(result.archivedGroups.map(g => g.key)).toEqual(['today', 'yesterday']);
+      expect(result.archivedTaskCount).toBe(2);
+
+      const today = result.activeGroups[0];
+      expect(today.label).toBe('Today');
+      expect(today.subtitle).toBe('Dec 20');
+      expect(today.forceExpand).toBe(false);
+      expect(today.stats).toEqual({
+        total: 3,
+        completed: 1,
+        inProgress: 2,
+        notStarted: 0,
+        projectCount: 2
+      });
+      // Default sort: incomplete active first (recency desc), then completed active
+      expect(today.entries.map(e => `${e.project.slug}:${e.task.slug}`)).toEqual([
+        'alpha:shared-slug',
+        'beta:shared-slug',
+        'alpha:done-today'
+      ]);
+      // Unique keys even when task slugs collide across projects
+      expect(new Set(today.entries.map(e => e.key)).size).toBe(3);
+
+      const archivedYesterday = result.archivedGroups[1];
+      expect(archivedYesterday.label).toBe('Yesterday');
+      expect(archivedYesterday.subtitle).toBe('Dec 19');
+      expect(archivedYesterday.forceExpand).toBe(true);
+    });
+
+    it('respects active and archived scope filters', () => {
+      const projects = makeFixtureProjects();
+
+      const activeOnly = filterTasksTimeline(
+        projects,
+        {
+          search: '',
+          project: ALL_PROJECTS_VALUE,
+          archive: 'active',
+          status: 'all',
+          sort: 'default'
+        },
+        now
+      );
+      expect(activeOnly.archivedGroups).toHaveLength(0);
+      expect(activeOnly.archivedTaskCount).toBe(0);
+      expect(
+        activeOnly.activeGroups.flatMap(g => g.entries).every(e => !e.effectivelyArchived)
+      ).toBe(true);
+
+      const archivedOnly = filterTasksTimeline(
+        projects,
+        {
+          search: '',
+          project: ALL_PROJECTS_VALUE,
+          archive: 'archived',
+          status: 'all',
+          sort: 'default'
+        },
+        now
+      );
+      expect(archivedOnly.archivedGroups).toHaveLength(0);
+      expect(archivedOnly.archivedTaskCount).toBe(0);
+      expect(archivedOnly.activeGroups.map(g => g.key)).toEqual(['today', 'yesterday']);
+      expect(archivedOnly.activeGroups.every(g => g.forceExpand)).toBe(true);
+      expect(
+        archivedOnly.activeGroups.flatMap(g => g.entries).map(e => e.task.slug)
+      ).toEqual(['legacy-active-flag', 'arch-task']);
+    });
+
+    it('applies search, status, and project filters and auto-expands archived section', () => {
+      const projects = makeFixtureProjects();
+
+      const bySearch = filterTasksTimeline(
+        projects,
+        {
+          search: 'deploy check',
+          project: ALL_PROJECTS_VALUE,
+          archive: 'all',
+          status: 'all',
+          sort: 'default'
+        },
+        now
+      );
+      expect(bySearch.autoExpandArchivedSection).toBe(true);
+      expect(bySearch.activeGroups).toHaveLength(1);
+      expect(bySearch.activeGroups[0].forceExpand).toBe(true);
+      expect(bySearch.activeGroups[0].entries.map(e => e.task.slug)).toEqual(['shared-slug']);
+      expect(bySearch.activeGroups[0].entries[0].project.slug).toBe('beta');
+
+      const byStatus = filterTasksTimeline(
+        projects,
+        {
+          search: '',
+          project: ALL_PROJECTS_VALUE,
+          archive: 'all',
+          status: 'warning',
+          sort: 'default'
+        },
+        now
+      );
+      expect(byStatus.activeGroups.map(g => g.key)).toEqual(['unknown']);
+      expect(byStatus.autoExpandArchivedSection).toBe(true);
+
+      const byArchivedProject = filterTasksTimeline(
+        projects,
+        {
+          search: '',
+          project: 'archived:legacy',
+          archive: 'all',
+          status: 'all',
+          sort: 'default'
+        },
+        now
+      );
+      expect(byArchivedProject.activeGroups).toHaveLength(0);
+      expect(byArchivedProject.archivedGroups).toHaveLength(1);
+      expect(byArchivedProject.autoExpandArchivedSection).toBe(true);
+    });
+
+    it('supports all sort modes with deterministic cross-project tie-breakers', () => {
+      const projects = [
+        makeProject({
+          slug: 'zeta',
+          name: 'Zeta',
+          tasks: [
+            makeTask({
+              slug: 'same',
+              projectSlug: 'zeta',
+              progress: 50,
+              updatedAt: localIso(2026, 12, 20, 12, 0)
+            }),
+            makeTask({
+              slug: 'high',
+              projectSlug: 'zeta',
+              progress: 90,
+              updatedAt: localIso(2026, 12, 20, 10, 0)
+            })
+          ]
+        }),
+        makeProject({
+          slug: 'alpha',
+          name: 'Alpha',
+          tasks: [
+            makeTask({
+              slug: 'same',
+              projectSlug: 'alpha',
+              progress: 50,
+              updatedAt: localIso(2026, 12, 20, 12, 0)
+            }),
+            makeTask({
+              slug: 'low',
+              projectSlug: 'alpha',
+              progress: 10,
+              updatedAt: localIso(2026, 12, 20, 13, 0)
+            })
+          ]
+        })
+      ];
+
+      const run = (sort: 'progress-desc' | 'progress-asc' | 'updated-desc' | 'name-asc') =>
+        filterTasksTimeline(
+          projects,
+          { search: '', project: ALL_PROJECTS_VALUE, archive: 'all', status: 'all', sort },
+          now
+        ).activeGroups[0].entries.map(e => `${e.project.slug}:${e.task.slug}`);
+
+      expect(run('progress-desc')).toEqual(['zeta:high', 'alpha:same', 'zeta:same', 'alpha:low']);
+      expect(run('progress-asc')).toEqual(['alpha:low', 'alpha:same', 'zeta:same', 'zeta:high']);
+      expect(run('updated-desc')).toEqual(['alpha:low', 'alpha:same', 'zeta:same', 'zeta:high']);
+      expect(run('name-asc')).toEqual(['zeta:high', 'alpha:low', 'alpha:same', 'zeta:same']);
+    });
   });
 });

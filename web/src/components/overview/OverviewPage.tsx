@@ -6,13 +6,19 @@ import { useKumoToastManager } from '@cloudflare/kumo/components/toast';
 import { ArchiveIcon, CaretDownIcon, FolderSimpleDashedIcon } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
+import { useViewMode } from '../../hooks/useViewMode';
 import {
   fetchOverview,
   fetchProjectDetail,
   fetchTaskDetail,
   postArchiveAction
 } from '../../lib/api';
-import { ALL_PROJECTS_VALUE, filterProjects } from '../../lib/filters';
+import {
+  ALL_PROJECTS_VALUE,
+  filterProjects,
+  filterTasksTimeline,
+  type TimeGroupBlock
+} from '../../lib/filters';
 import { projectKey } from '../../lib/routes';
 import type {
   ArchiveAction,
@@ -30,6 +36,7 @@ import { FilterToolbar } from './FilterToolbar';
 import { OverviewHeader } from './OverviewHeader';
 import { ProjectCard } from './ProjectCard';
 import { SummaryMetrics } from './SummaryMetrics';
+import { TimeGroupCard } from './TimeGroupCard';
 
 export function OverviewPage({
   isDark,
@@ -40,6 +47,7 @@ export function OverviewPage({
 }) {
   const toasts = useKumoToastManager();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const { viewMode, setViewMode } = useViewMode();
 
   const [overview, setOverview] = useState<WorkspaceOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,6 +67,8 @@ export function OverviewPage({
     () => new Set()
   );
   const [archivedSectionExpanded, setArchivedSectionExpanded] = useState(false);
+  const [collapsedTimeGroups, setCollapsedTimeGroups] = useState<Set<string>>(() => new Set());
+  const [archivedTimelineExpanded, setArchivedTimelineExpanded] = useState(false);
 
   const [drawerState, setDrawerState] = useState<DrawerState>({ kind: 'closed' });
   const [activeDocTab, setActiveDocTab] = useState<DocumentTabKey>('progress');
@@ -322,8 +332,14 @@ export function OverviewPage({
     setSortOption('default');
   }, []);
 
+  const referenceNow = useMemo(() => {
+    if (!overview?.generatedAt) return new Date();
+    const parsed = new Date(overview.generatedAt);
+    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  }, [overview?.generatedAt]);
+
   const filtered = useMemo(() => {
-    if (!overview) return null;
+    if (!overview || viewMode !== 'projects') return null;
     return filterProjects(overview.projects, {
       search,
       project: selectedProject,
@@ -331,7 +347,31 @@ export function OverviewPage({
       status: statusFilter,
       sort: sortOption
     });
-  }, [overview, search, selectedProject, archiveScope, statusFilter, sortOption]);
+  }, [overview, viewMode, search, selectedProject, archiveScope, statusFilter, sortOption]);
+
+  const timeline = useMemo(() => {
+    if (!overview || viewMode !== 'timeline') return null;
+    return filterTasksTimeline(
+      overview.projects,
+      {
+        search,
+        project: selectedProject,
+        archive: archiveScope,
+        status: statusFilter,
+        sort: sortOption
+      },
+      referenceNow
+    );
+  }, [
+    overview,
+    viewMode,
+    search,
+    selectedProject,
+    archiveScope,
+    statusFilter,
+    sortOption,
+    referenceNow
+  ]);
 
   const projectsWithTasks = useMemo(() => {
     if (!overview) return 0;
@@ -375,6 +415,51 @@ export function OverviewPage({
       return next;
     });
   }, []);
+
+  const toggleTimeGroupCollapse = useCallback((key: string) => {
+    setCollapsedTimeGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const renderTimeGroup = (group: TimeGroupBlock, sectionPrefix: 'active' | 'archived') => {
+    const isArchivedGroup = sectionPrefix === 'archived' || archiveScope === 'archived';
+    const collapseKey = `${sectionPrefix}:${group.key}`;
+    const isCollapsed = collapsedTimeGroups.has(collapseKey) && !group.forceExpand;
+
+    return (
+      <TimeGroupCard
+        key={collapseKey}
+        group={group}
+        isCollapsed={isCollapsed}
+        archived={isArchivedGroup}
+        now={referenceNow}
+        busyKeys={busyKeys}
+        onToggleCollapse={() => toggleTimeGroupCollapse(collapseKey)}
+        onSelectTask={(project: ProjectItem, task: TaskItem) =>
+          void openTaskDrawer(
+            project.slug,
+            task.slug,
+            Boolean(task.archived),
+            Boolean(project.archived)
+          )
+        }
+        onToggleTaskArchive={(project: ProjectItem, task: TaskItem) =>
+          void performArchive({
+            action: task.archived ? 'unarchive' : 'archive',
+            type: 'task',
+            projectSlug: project.slug,
+            taskSlug: task.slug,
+            projectArchived: Boolean(project.archived),
+            label: task.title
+          })
+        }
+      />
+    );
+  };
 
   const renderBlock = (block: NonNullable<typeof filtered>['activeBlocks'][number]) => {
     const { project, key, activeTasks, archivedTasks, forceExpandCard, forceExpandArchivedTasks } =
@@ -435,6 +520,17 @@ export function OverviewPage({
     filtered && (filtered.autoExpandArchivedSection || archivedSectionExpanded)
   );
 
+  const showArchivedTimelineSection =
+    timeline && timeline.archivedGroups.length > 0;
+  const isArchivedTimelineOpen = Boolean(
+    timeline && (timeline.autoExpandArchivedSection || archivedTimelineExpanded)
+  );
+
+  const hasNoMatches =
+    viewMode === 'projects'
+      ? Boolean(filtered && !filtered.hasAnyMatch)
+      : Boolean(timeline && !timeline.hasAnyMatch);
+
   return (
     <div className="mx-auto max-w-[1280px] px-4 pt-5 pb-16 sm:px-6 sm:pt-7">
       <OverviewHeader
@@ -452,11 +548,13 @@ export function OverviewPage({
           <FilterToolbar
             searchInputRef={searchInputRef}
             projects={overview.projects}
+            viewMode={viewMode}
             search={search}
             selectedProject={selectedProject}
             archiveScope={archiveScope}
             statusFilter={statusFilter}
             sortOption={sortOption}
+            onViewModeChange={setViewMode}
             onSearchChange={setSearch}
             onProjectChange={setSelectedProject}
             onArchiveChange={setArchiveScope}
@@ -475,16 +573,16 @@ export function OverviewPage({
           </Surface>
         ) : loadError && !overview ? (
           <WarningsBanner title="Failed to scan workspace" warnings={[loadError]} />
-        ) : filtered && !filtered.hasAnyMatch ? (
+        ) : hasNoMatches ? (
           <Surface className="rounded-xl border border-dashed border-kumo-interact bg-kumo-base py-12">
             <Empty
               size="sm"
               icon={<FolderSimpleDashedIcon size={36} className="text-kumo-subtle" />}
-              title="No matching projects or tasks"
+              title={viewMode === 'timeline' ? 'No matching tasks' : 'No matching projects or tasks'}
               description="Try adjusting your search query or clearing the active filters."
             />
           </Surface>
-        ) : (
+        ) : viewMode === 'projects' ? (
           filtered && (
             <>
               {filtered.activeBlocks.map(renderBlock)}
@@ -515,6 +613,43 @@ export function OverviewPage({
                   {isArchivedSectionOpen && (
                     <div className="flex flex-col gap-3">
                       {filtered.archivedBlocks.map(renderBlock)}
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
+          )
+        ) : (
+          timeline && (
+            <>
+              {timeline.activeGroups.map(group => renderTimeGroup(group, 'active'))}
+
+              {showArchivedTimelineSection && (
+                <section className="mt-2 flex flex-col gap-3">
+                  <button
+                    type="button"
+                    aria-expanded={isArchivedTimelineOpen}
+                    onClick={() => setArchivedTimelineExpanded(prev => !prev)}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-kumo-line bg-kumo-base px-4 py-3 text-left text-[13px] font-semibold text-kumo-subtle shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-colors hover:bg-kumo-recessed hover:text-kumo-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand"
+                  >
+                    <CaretDownIcon
+                      size={13}
+                      weight="bold"
+                      className={`shrink-0 transition-transform duration-150 ${
+                        isArchivedTimelineOpen ? '' : '-rotate-90'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <ArchiveIcon size={15} aria-hidden="true" />
+                    <span>Archived Tasks</span>
+                    <Badge variant="secondary" className="px-1.5 py-0 text-[11px] tabular-nums">
+                      {timeline.archivedTaskCount}
+                    </Badge>
+                  </button>
+
+                  {isArchivedTimelineOpen && (
+                    <div className="flex flex-col gap-3">
+                      {timeline.archivedGroups.map(group => renderTimeGroup(group, 'archived'))}
                     </div>
                   )}
                 </section>
