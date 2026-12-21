@@ -189,7 +189,9 @@ describe('StandaloneTaskPage', () => {
             task: 'task-one',
             from: '/a',
             to: '/b',
-            dryRun: false
+            dryRun: false,
+            updatedFiles: ['/b/progress.md'],
+            updatedLinks: 1
           })
         );
       }
@@ -220,6 +222,7 @@ describe('StandaloneTaskPage', () => {
       expect(window.location.pathname).toBe('/projects/alpha/tasks/archived/task-one');
     });
     expect(await screen.findByText('Archived')).toBeInTheDocument();
+    expect(await screen.findByText('Updated 1 relative link in 1 file')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Task actions' }));
     expect(await screen.findByRole('menuitem', { name: 'Unarchive task' })).toBeInTheDocument();

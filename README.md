@@ -88,8 +88,8 @@ The `zest-dev` CLI manages projects, tasks, and spec files.
 |---------|---------|
 | `zest-dev init` | Install packaged skills to `~/.agents/skills/` |
 | `zest-dev dashboard [roots...] [--host <host>] [--port <port>] [--open] [--json]` | Launch a local web dashboard with global overview (`/`) and standalone per-task view (`/projects/<project>/tasks/<task>`) (alias: `serve`), or output JSON |
-| `zest-dev archive <target> [extra] [--dry-run] [--json]` | Move a project or task into its sibling `archived/` directory |
-| `zest-dev unarchive <target> [extra] [--dry-run] [--json]` | Restore a project or task to its original directory |
+| `zest-dev archive <target> [extra] [--dry-run] [--json]` | Move a project, task, or routine into its sibling `archived/` directory and rewrite affected relative Markdown links |
+| `zest-dev unarchive <target> [extra] [--dry-run] [--json]` | Restore a project, task, or routine from its sibling `archived/` directory and restore affected relative Markdown links |
 | `zest-dev status` | View project status |
 | `zest-dev show <spec-id\|active>` | View spec content |
 | `zest-dev create <slug>` | Create new spec |
@@ -100,19 +100,20 @@ The `zest-dev` CLI manages projects, tasks, and spec files.
 | `zest-dev dump <spec-id\|path\|active> [--dry-run]` | Archive a directory Spec or standalone dated Markdown record as an issue representation or GitHub issue |
 | `zest-dev load [issue] [--from-file <path>]` | Reconstruct a spec from an issue representation or GitHub issue |
 
-### Archiving projects and tasks
+### Archiving projects, tasks, and routines
 
-Both commands accept a directory path or a slug. Project slugs use the dashboard roots configured below. Pass `--root <roots...>` after the target to override them. A bare slug can also refer to a task in the current project. Use `project`, `task`, or `--type` to resolve ambiguity, or pass an explicit path when multiple roots contain the same project.
+Both commands accept a directory path or a slug. Project slugs use the dashboard roots configured below. Pass `--root <roots...>` after the target to override them. A bare slug can also refer to a task or routine in the current project. Use `project`, `task`, `routine`, or `--type` to resolve ambiguity, or pass an explicit path when multiple roots contain the same project.
 
 ```bash
 zest-dev archive project my-project --root ~/workspace --dry-run
 zest-dev archive my-project/first-task
+zest-dev archive routine feedback-triage --project my-project
 zest-dev unarchive first-task --project my-project
 zest-dev archive ./tasks/first-task --json
 zest-dev unarchive ./tasks/archived/first-task
 ```
 
-Archiving moves the entire directory to `archived/<project>` or `tasks/archived/<task>`. Both commands refuse to overwrite an existing destination. Archived projects remain visible in the dashboard and are excluded from active workspace totals.
+Archiving moves the entire directory to `archived/<project>`, `tasks/archived/<task>`, or `routines/archived/<routine>` and automatically rewrites affected relative Markdown links in both directions (outgoing links from the moved directory to outside files, and incoming links from outside files into the moved directory). Unarchiving reverses both the move and the link rewrites. Fenced code blocks, inline code spans, external URLs, and internal links within the moved directory are left untouched; symlinked directories (such as `repos/`) are never traversed. Use `--dry-run` to preview `updatedFiles` and `updatedLinks` without modifying disk. Both commands refuse to overwrite an existing destination and roll back on write errors. Archived projects remain visible in the dashboard and are excluded from active workspace totals.
 
 ### Dashboard Configuration
 

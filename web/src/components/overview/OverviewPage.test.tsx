@@ -435,7 +435,9 @@ describe('OverviewPage', () => {
             task: 'ci-setup',
             from: '/a',
             to: '/b',
-            dryRun: false
+            dryRun: false,
+            updatedFiles: ['/b/req.md', '/docs/roadmap.md'],
+            updatedLinks: 3
           })
         );
       }
@@ -476,6 +478,7 @@ describe('OverviewPage', () => {
         })
       });
     });
+    expect(await screen.findByText('Updated 3 relative links in 2 files')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Close drawer (Esc)' }));
 

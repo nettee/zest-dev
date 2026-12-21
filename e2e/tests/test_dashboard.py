@@ -423,7 +423,7 @@ def test_archive_cli_paths_and_dry_run(cli, tmp_path):
     assert plan == {
         "ok": True, "action": "archive", "type": "project", "slug": "proj-alpha",
         "project": "proj-alpha", "task": None, "from": str(alpha), "to": str(archived),
-        "dryRun": True,
+        "dryRun": True, "updatedFiles": [], "updatedLinks": 0,
     }
     assert alpha.is_dir() and not archived.exists()
     assert "Archived project proj-alpha" in cli.ok("archive", str(alpha))
@@ -439,7 +439,7 @@ def test_archive_cli_paths_and_dry_run(cli, tmp_path):
     assert result == {
         "ok": True, "action": "archive", "type": "task", "slug": "task-one",
         "project": "proj-alpha", "task": "task-one", "from": str(task), "to": str(archived_task),
-        "dryRun": False,
+        "dryRun": False, "updatedFiles": [], "updatedLinks": 0,
     }
     assert not task.exists() and (archived_task / "evidence.json").is_file()
     cli.ok("unarchive", str(archived_task))
@@ -848,3 +848,243 @@ human_in_the_loop:
     assert (proj / "routines/archived/bad-routine").is_dir()
     cli.ok("unarchive", "bad-routine", cwd=proj / "routines/archived", env=env)
     assert (proj / "routines/bad-routine").is_dir()
+
+
+def test_archive_rewrites_relative_links_for_tasks_routines_and_projects(cli, tmp_path):
+    ws = (tmp_path / "link-ws").resolve()
+    proj = ws / "proj-a"
+    sibling_proj = ws / "proj-b"
+    unrelated_dir = ws / "notes"
+    external_repo = tmp_path / "ext-repo"
+
+    _write_file(external_repo / "README.md", "[DoNotTouch](../../proj-a/tasks/t1/req.md)\n")
+    _write_file(sibling_proj / "AGENTS.md", "# Proj B\n")
+    _write_file(sibling_proj / "docs" / "ref.md", "[ProjA](../../proj-a/docs/arch.md)\n")
+    _write_file(ws / "INDEX.md", "[ProjA Docs](./proj-a/docs/arch.md)\n")
+    _write_file(unrelated_dir / "keep.md", "[Unrelated](../proj-a/docs/arch.md)\n")
+
+    # Symlinked repo inside project A (must never be traversed or modified)
+    (proj / "repos").mkdir(parents=True)
+    (proj / "repos" / "app").symlink_to(external_repo, target_is_directory=True)
+
+    # Docs and AGENTS in project A
+    _write_file(
+        proj / "AGENTS.md",
+        "# Proj A\n\n"
+        "- [Task T1](tasks/t1/plan.md)\n"
+        "- [Task T1 Dot](./tasks/t1/plan.md)\n"
+        "- [Task T1 Dir](tasks/t1/)\n"
+        "- [Routine R1](routines/r1/sop.md)\n"
+        "- [Proj B](../proj-b/docs/ref.md)\n",
+    )
+    _write_file(
+        proj / "docs" / "roadmap.md",
+        "# Roadmap\n\n"
+        "- [T1 Req](../tasks/t1/req.md)\n"
+        "- [T1 Space](../tasks/t1/my%20doc.md)\n"
+        "- [R1 Status](../routines/r1/status.md)\n",
+    )
+    _write_file(proj / "docs" / "arch.md", "# Arch\n")
+    _write_file(proj / "docs" / "my doc.md", "# My Doc\n")
+    _write_file(proj / "docs" / "my file.md", "# My File\n")
+    _write_file(proj / "docs" / "spec_(v2).md", "# Spec v2\n")
+    _write_file(proj / "docs" / "设计.md", "# 设计\n")
+
+    # Task t1 with CRLF endings, YAML frontmatter links, outgoing links, syntax edge cases
+    t1_progress_orig = (
+        "---\r\n"
+        "progress: 100\r\n"
+        "milestones:\r\n"
+        "  - name: Done\r\n"
+        "    done: true\r\n"
+        "human_in_the_loop:\r\n"
+        "  decisions:\r\n"
+        '    - "See [Arch](../../docs/arch.md) and [Plan](./plan.md)"\r\n'
+        "  actions:\r\n"
+        "    - |\r\n"
+        "      Review [Spec](../../docs/spec_(v2).md) and [`AGENTS.md`](../../AGENTS.md)\r\n"
+        "---\r\n"
+        "# Task T1\r\n\r\n"
+        "- Internal: [plan](./plan.md), [plain](plan.md), [run](./runs/day1.md)\r\n"
+        "- Outgoing: [arch](../../docs/arch.md), [agents](../../AGENTS.md), "
+        "[dir](../../docs/), [code](../../repos/app/src/main.ts#L42-L50), "
+        "[line](../../repos/app/src/main.ts:42), [utf8](../../docs/设计.md)\r\n"
+        "- Cross-task: [t2](../t2/req.md), [old](../archived/old%20task/req.md)\r\n"
+        "- Encoded/Special: [enc](../../docs/my%20doc.md), [angle](<../../docs/my file.md>), "
+        "[parens](../../docs/spec_(v2).md), [titled](../../docs/arch.md \"Arch Title\")\r\n"
+        "- Nested/Bracketed: [![img](../../docs/a.png)](../../docs/arch.md) and [See [arch](../../docs/arch.md)]\r\n"
+        "- HTML: <a href=\"../../docs/arch.md\">arch</a> and <img src=\"../../docs/a.png\" alt=\"a\" />\r\n"
+        "- Footnote: [^1]: See [arch](../../docs/arch.md)\r\n"
+        "- RefDef:\r\n"
+        "[arch-ref]: ../../docs/arch.md \"Architecture\"\r\n"
+        "- Untouched: `../../docs/arch.md` ``[x](../../docs/arch.md)`` ```[inline](../../docs/arch.md)``` "
+        "\\[esc](../../docs/arch.md) [web](https://example.com) [file](file:///tmp/x) "
+        "[mail](mailto:a@b.com) [abs](/abs/path) [hash](#section)\r\n"
+        "\r\n"
+        "```md\r\n"
+        "[fenced-backtick](../../docs/arch.md)\r\n"
+        "```\r\n"
+        "~~~md\r\n"
+        "[fenced-tilde](../../docs/arch.md)\r\n"
+        "~~~\r\n"
+        "- list item\r\n"
+        "  ```md\r\n"
+        "  [list-fenced](../../docs/arch.md)\r\n"
+        "  ```\r\n"
+        "\r\n"
+        "Prose ref colon: [keep]: not a def [arch](../../docs/arch.md)\r\n"
+    )
+    t1_dir = proj / "tasks" / "t1"
+    (t1_dir / "progress.md").parent.mkdir(parents=True, exist_ok=True)
+    (t1_dir / "progress.md").write_bytes(t1_progress_orig.encode("utf-8"))
+    _write_file(t1_dir / "req.md", "# T1 Req\n\nSee [Arch](../../docs/arch.md)\n")
+    _write_file(t1_dir / "plan.md", "# T1 Plan\n")
+    _write_file(t1_dir / "my doc.md", "# T1 My Doc\n")
+    _write_file(
+        t1_dir / "runs" / "day1.md",
+        "# Day 1\n\n- [Req](../req.md)\n- [Arch](../../../docs/arch.md)\n",
+    )
+
+    # Sibling active task t2, archived task "old task", and routine r1
+    _write_file(proj / "tasks" / "t2" / "req.md", "# T2\n\n- [T1](../t1/plan.md)\n")
+    _write_file(
+        proj / "tasks" / "archived" / "old task" / "req.md",
+        "# Old Task\n\n- [T1](../../t1/req.md)\n",
+    )
+    r1_dir = proj / "routines" / "r1"
+    _write_file(
+        r1_dir / "status.md",
+        "---\n"
+        "status: active\n"
+        "human_in_the_loop:\n"
+        "  decisions:\n"
+        "    - |\n"
+        "      **H1** Check [Roadmap](../../docs/roadmap.md) and [T1](../../tasks/t1/plan.md)\n"
+        "---\n"
+        "# Routine R1\n\n"
+        "- [SOP](./sop.md)\n"
+        "- [Arch](../../docs/arch.md)\n",
+    )
+    _write_file(r1_dir / "sop.md", "# R1 SOP\n")
+    _write_file(
+        r1_dir / "runs" / "2026-12-21.md",
+        "# Run\n\n- [SOP](../sop.md)\n- [Arch](../../../docs/arch.md)\n",
+    )
+
+    def snapshot(root_dir):
+        snap = {}
+        for p in sorted(root_dir.rglob("*.md")):
+            if "repos" in p.parts:
+                continue
+            snap[p.relative_to(root_dir).as_posix()] = p.read_bytes()
+        return snap
+
+    initial_snap = snapshot(ws)
+    ext_repo_orig = (external_repo / "README.md").read_bytes()
+
+    # 1. Dry-run previews updates without touching disk
+    dry_stdout = cli.ok("archive", "proj-a/t1", "--root", str(ws), "--dry-run")
+    assert "would update" in dry_stdout and "relative link" in dry_stdout
+    dry_json = json.loads(cli.ok("archive", "proj-a/t1", "--root", str(ws), "--dry-run", "--json"))
+    assert dry_json["updatedLinks"] > 0
+    assert str(proj / "tasks/archived/t1/progress.md") in dry_json["updatedFiles"]
+    assert snapshot(ws) == initial_snap
+
+    # 2. Archive t1 via CLI
+    t1_arch_res = json.loads(cli.ok("archive", "proj-a/t1", "--root", str(ws), "--json"))
+    assert t1_arch_res["updatedLinks"] == dry_json["updatedLinks"]
+    t1_arch = proj / "tasks" / "archived" / "t1"
+    p_text = (t1_arch / "progress.md").read_bytes().decode("utf-8")
+    assert "\r\n" in p_text
+    assert 'See [Arch](../../../docs/arch.md) and [Plan](./plan.md)' in p_text
+    assert 'Review [Spec](../../../docs/spec_(v2).md) and [`AGENTS.md`](../../../AGENTS.md)' in p_text
+    assert '[plan](./plan.md), [plain](plan.md), [run](./runs/day1.md)' in p_text
+    assert '[arch](../../../docs/arch.md)' in p_text
+    assert '[agents](../../../AGENTS.md)' in p_text
+    assert '[dir](../../../docs/)' in p_text
+    assert '[code](../../../repos/app/src/main.ts#L42-L50)' in p_text
+    assert '[line](../../../repos/app/src/main.ts:42)' in p_text
+    assert '[utf8](../../../docs/设计.md)' in p_text
+    assert '[t2](../../t2/req.md)' in p_text
+    assert '[old](../old%20task/req.md)' in p_text
+    assert '[enc](../../../docs/my%20doc.md)' in p_text
+    assert '[angle](<../../../docs/my file.md>)' in p_text
+    assert '[parens](../../../docs/spec_(v2).md)' in p_text
+    assert '[titled](../../../docs/arch.md "Arch Title")' in p_text
+    assert '[![img](../../../docs/a.png)](../../../docs/arch.md)' in p_text
+    assert '[See [arch](../../../docs/arch.md)]' in p_text
+    assert '<a href="../../../docs/arch.md">arch</a>' in p_text
+    assert '<img src="../../../docs/a.png" alt="a" />' in p_text
+    assert '[^1]: See [arch](../../../docs/arch.md)' in p_text
+    assert '[arch-ref]: ../../../docs/arch.md "Architecture"' in p_text
+    assert '`../../docs/arch.md`' in p_text
+    assert '``[x](../../docs/arch.md)``' in p_text
+    assert '```[inline](../../docs/arch.md)```' in p_text
+    assert '\\[esc](../../docs/arch.md)' in p_text
+    assert '[web](https://example.com)' in p_text
+    assert '[file](file:///tmp/x)' in p_text
+    assert '[mail](mailto:a@b.com)' in p_text
+    assert '[abs](/abs/path)' in p_text
+    assert '[hash](#section)' in p_text
+    assert '[fenced-backtick](../../docs/arch.md)' in p_text
+    assert '[fenced-tilde](../../docs/arch.md)' in p_text
+    assert '[list-fenced](../../docs/arch.md)' in p_text
+    assert 'Prose ref colon: [keep]: not a def [arch](../../../docs/arch.md)' in p_text
+
+    # Nested run file updated outgoing, kept internal
+    run_text = (t1_arch / "runs" / "day1.md").read_text(encoding="utf-8")
+    assert "[Req](../req.md)" in run_text
+    assert "[Arch](../../../../docs/arch.md)" in run_text
+
+    # Incoming links updated
+    agents_text = (proj / "AGENTS.md").read_text(encoding="utf-8")
+    assert "[Task T1](tasks/archived/t1/plan.md)" in agents_text
+    assert "[Task T1 Dot](./tasks/archived/t1/plan.md)" in agents_text
+    assert "[Task T1 Dir](tasks/archived/t1/)" in agents_text
+    roadmap_text = (proj / "docs" / "roadmap.md").read_text(encoding="utf-8")
+    assert "[T1 Req](../tasks/archived/t1/req.md)" in roadmap_text
+    assert "[T1 Space](../tasks/archived/t1/my%20doc.md)" in roadmap_text
+    assert "[T1](../../tasks/archived/t1/plan.md)" in (r1_dir / "status.md").read_text(encoding="utf-8")
+    assert "[T1](../archived/t1/plan.md)" in (proj / "tasks/t2/req.md").read_text(encoding="utf-8")
+    assert "[T1](../t1/req.md)" in (proj / "tasks/archived/old task/req.md").read_text(encoding="utf-8")
+    assert (external_repo / "README.md").read_bytes() == ext_repo_orig
+
+    # 3. Sequential archive t2 -> unarchive t2 -> archive r1 -> unarchive r1 -> unarchive t1
+    cli.ok("archive", "proj-a/t2", "--root", str(ws))
+    assert "[t2](../t2/req.md)" in (t1_arch / "progress.md").read_text(encoding="utf-8")
+    assert "[T1](../t1/plan.md)" in (proj / "tasks/archived/t2/req.md").read_text(encoding="utf-8")
+
+    # Exercise HTTP API for routine archive/unarchive and task unarchive
+    with _dashboard_server(cli, ws) as base:
+        r1_moved = _request(base, "/api/archive", {"type": "routine", "project": "proj-a", "routine": "r1"})
+        assert r1_moved["updatedLinks"] > 0
+        r1_arch = proj / "routines" / "archived" / "r1"
+        r1_prog = (r1_arch / "status.md").read_text(encoding="utf-8")
+        assert "[Roadmap](../../../docs/roadmap.md)" in r1_prog
+        assert "[T1](../../../tasks/archived/t1/plan.md)" in r1_prog
+        assert "[SOP](./sop.md)" in r1_prog
+        assert "[Arch](../../../../docs/arch.md)" in (r1_arch / "runs/2026-12-21.md").read_text(encoding="utf-8")
+        assert "[Routine R1](routines/archived/r1/sop.md)" in (proj / "AGENTS.md").read_text(encoding="utf-8")
+        assert "[R1 Status](../routines/archived/r1/status.md)" in (proj / "docs/roadmap.md").read_text(encoding="utf-8")
+
+        _request(base, "/api/unarchive", {"type": "routine", "project": "proj-a", "routine": "r1"})
+        _request(base, "/api/unarchive", {"type": "task", "project": "proj-a", "task": "t2"})
+        _request(base, "/api/unarchive", {"type": "task", "project": "proj-a", "task": "t1"})
+
+    assert snapshot(ws) == initial_snap
+
+    # 4. Project archive/unarchive updates cross-project & root links, leaves internal & unrelated untouched
+    proj_arch_res = json.loads(cli.ok("archive", "project", "proj-a", "--root", str(ws), "--json"))
+    assert proj_arch_res["updatedLinks"] == 3
+    proj_arch = ws / "archived" / "proj-a"
+    proj_arch_agents = (proj_arch / "AGENTS.md").read_text(encoding="utf-8")
+    assert "[Task T1](tasks/t1/plan.md)" in proj_arch_agents
+    assert "[Proj B](../../proj-b/docs/ref.md)" in proj_arch_agents
+    assert "[ProjA](../../archived/proj-a/docs/arch.md)" in (sibling_proj / "docs/ref.md").read_text(encoding="utf-8")
+    assert "[ProjA Docs](./archived/proj-a/docs/arch.md)" in (ws / "INDEX.md").read_text(encoding="utf-8")
+    assert "[Unrelated](../proj-a/docs/arch.md)" in (unrelated_dir / "keep.md").read_text(encoding="utf-8")
+    assert (external_repo / "README.md").read_bytes() == ext_repo_orig
+
+    cli.ok("unarchive", "project", "proj-a", "--root", str(ws))
+    assert snapshot(ws) == initial_snap
+    assert (external_repo / "README.md").read_bytes() == ext_repo_orig

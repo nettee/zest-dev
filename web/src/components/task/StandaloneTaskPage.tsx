@@ -205,7 +205,13 @@ export function StandaloneTaskPage({
                 task: current.slug,
                 projectArchived: current.projectArchived
               } as const);
-        await postArchiveAction(action, payload);
+        const result = await postArchiveAction(action, payload);
+        const linkCount = result.updatedLinks ?? 0;
+        const fileCount = result.updatedFiles?.length ?? 0;
+        const linkDescription =
+          linkCount > 0
+            ? `Updated ${linkCount} relative ${linkCount === 1 ? 'link' : 'links'} in ${fileCount} ${fileCount === 1 ? 'file' : 'files'}`
+            : undefined;
         const nextRoute: DetailRoute = {
           ...current,
           archived: action === 'archive'
@@ -228,6 +234,7 @@ export function StandaloneTaskPage({
         if (action === 'archive') {
           const toastId = toasts.add({
             title: `Archived ${kind} "${label}"`,
+            ...(linkDescription ? { description: linkDescription } : {}),
             variant: 'default',
             timeout: 6500,
             actions: [
@@ -245,6 +252,7 @@ export function StandaloneTaskPage({
         } else {
           toasts.add({
             title: `Restored ${kind} "${label}"`,
+            ...(linkDescription ? { description: linkDescription } : {}),
             variant: 'success',
             timeout: 4500
           });
