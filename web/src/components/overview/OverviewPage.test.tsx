@@ -391,7 +391,7 @@ describe('OverviewPage', () => {
     await screen.findByText('Setup CI Gates');
 
     const searchInput = screen.getByRole('searchbox', {
-      name: 'Search projects, tasks, milestones, repos'
+      name: 'Search projects, tasks, routines, milestones, repos'
     });
     await user.type(searchInput, 'does-not-exist');
     expect(screen.getByText('No matching projects or tasks')).toBeInTheDocument();
@@ -503,5 +503,102 @@ describe('OverviewPage', () => {
 
     expect(await screen.findByText('Failed to scan workspace')).toBeInTheDocument();
     expect(screen.getByText('Disk scan failed')).toBeInTheDocument();
+  });
+
+  it('renders routines and tasks in the same project card with labels, expandable multi-line HITL, and routine archiving', async () => {
+    const user = userEvent.setup();
+    const overview = makeOverview();
+    overview.summary.activeRoutineCount = 1;
+    overview.summary.archivedRoutineCount = 0;
+    const routine = {
+      kind: 'routine' as const,
+      slug: 'feedback-triage',
+      projectSlug: 'alpha',
+      archived: false,
+      title: 'Feedback Triage',
+      path: '/Users/dev/workspace/alpha/routines/feedback-triage',
+      files: { req: true, sop: true, progress: true },
+      status: 'active' as const,
+      schedule: 'Daily 09:00',
+      lastRun: '2026-12-20T09:00:00.000Z',
+      progress: null,
+      milestones: [],
+      humanInTheLoop: {
+        decisions: ['**H1** Escalate OPEND-8045\n- Evidence: trace 66a2'],
+        actions: []
+      },
+      checklist: { done: 1, total: 3 },
+      warnings: [],
+      updatedAt: '2026-12-20T09:30:00.000Z'
+    };
+    overview.projects[0].routines = [routine];
+    overview.projects[0].stats.activeRoutines = 1;
+    overview.projects[0].stats.archivedRoutines = 0;
+
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/overview') return Promise.resolve(jsonResponse(overview));
+      if (url.startsWith('/api/routine?')) {
+        return Promise.resolve(
+          jsonResponse({
+            project: {
+              slug: 'alpha',
+              archived: false,
+              name: 'Project Alpha',
+              path: '/Users/dev/workspace/alpha',
+              repos: ['api-core']
+            },
+            routine,
+            documents: { progress: '- [ ] Check queue', sop: '# SOP', req: '# Req' },
+            artifacts: []
+          })
+        );
+      }
+      if (url === '/api/archive') {
+        return Promise.resolve(jsonResponse({ ok: true }));
+      }
+      return Promise.resolve(jsonResponse({ error: `Unexpected ${url}` }, 500));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderOverviewPage();
+
+    expect(await screen.findByText('Feedback Triage')).toBeInTheDocument();
+    expect(screen.getByText('Routine')).toBeInTheDocument();
+    expect(screen.getByText('Task')).toBeInTheDocument();
+    expect(screen.getAllByText('2 open').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('1 task · 1 routine')).toBeInTheDocument();
+
+    // Multi-line HITL starts collapsed to headline inline, expands on Details click
+    expect(screen.getByText(/Escalate OPEND-8045/)).toBeInTheDocument();
+    expect(screen.queryByText(/Evidence: trace 66a2/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    expect(await screen.findByText(/Evidence: trace 66a2/)).toBeInTheDocument();
+
+    // Filter toolbar HITL button reports routine
+    expect(screen.getByRole('button', { name: /HITL/i })).toHaveTextContent('1 routine');
+
+    // Open routine detail drawer and verify sop.md tab
+    await user.click(screen.getByText('Feedback Triage'));
+    const dialog = await screen.findByRole('dialog', { name: 'Feedback Triage' });
+    expect(within(dialog).getAllByText('Routine').length).toBeGreaterThanOrEqual(1);
+    await user.click(within(dialog).getByRole('button', { name: /Documents/i }));
+    expect(await within(dialog).findByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Routine actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive routine' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'routine',
+          project: 'alpha',
+          routine: 'feedback-triage',
+          projectArchived: false
+        })
+      });
+    });
   });
 });

@@ -800,4 +800,115 @@ describe('filters', () => {
       expect(selectedArchived.autoExpandArchivedSection).toBe(true);
     });
   });
+
+  describe('routines mixed with tasks', () => {
+    it('filters, searches, sorts, and avoids slug collisions between tasks and routines', () => {
+      const routineActive = {
+        kind: 'routine' as const,
+        slug: 'shared-slug',
+        projectSlug: 'alpha',
+        archived: false,
+        title: 'User Feedback Triage',
+        path: '/tmp/alpha/routines/shared-slug',
+        files: { req: true, sop: true, progress: true },
+        status: 'active' as const,
+        schedule: 'Daily 09:00 BJT',
+        lastRun: '2026-12-21T09:00:00.000Z',
+        progress: null,
+        milestones: [],
+        humanInTheLoop: {
+          decisions: ['**H1** Decide vendor escalation'],
+          actions: []
+        },
+        checklist: { done: 2, total: 5 },
+        warnings: [],
+        updatedAt: localIso(2026, 12, 20, 17, 0)
+      };
+      const routinePaused = {
+        ...routineActive,
+        slug: 'paused-loop',
+        title: 'Paused Alert Loop',
+        status: 'paused' as const,
+        schedule: null,
+        humanInTheLoop: { decisions: [], actions: [] },
+        updatedAt: localIso(2026, 12, 18, 10, 0)
+      };
+      const taskSameSlug = makeTask({
+        slug: 'shared-slug',
+        projectSlug: 'alpha',
+        title: 'Shared Task',
+        progress: 50,
+        updatedAt: localIso(2026, 12, 20, 15, 0)
+      });
+      const projects = [
+        makeProject({
+          slug: 'alpha',
+          name: 'Alpha',
+          tasks: [taskSameSlug],
+          routines: [routineActive, routinePaused],
+          stats: {
+            activeTasks: 1,
+            archivedTasks: 0,
+            activeRoutines: 2,
+            archivedRoutines: 0,
+            completedTasks: 0,
+            inProgressTasks: 1,
+            notStartedTasks: 0,
+            averageProgress: 50,
+            milestonesDone: 1,
+            milestonesTotal: 1
+          }
+        })
+      ];
+
+      expect(matchesStatus(routineActive, 'in-progress')).toBe(true);
+      expect(matchesStatus(routineActive, 'completed')).toBe(false);
+      expect(matchesStatus(routinePaused, 'not-started')).toBe(true);
+      expect(matchesSearch(projects[0], routineActive, 'daily 09:00')).toBe(true);
+      expect(matchesSearch(projects[0], routineActive, 'routine')).toBe(true);
+
+      const res = filterProjects(projects, {
+        search: '',
+        project: ALL_PROJECTS_VALUE,
+        archive: 'active',
+        status: 'all',
+        sort: 'default'
+      });
+      expect(res.activeBlocks[0].activeTasks).toHaveLength(3);
+      expect(res.activeBlocks[0].activeTasks.map(i => `${i.kind ?? 'task'}:${i.slug}`)).toEqual([
+        'routine:shared-slug',
+        'task:shared-slug',
+        'routine:paused-loop'
+      ]);
+
+      const hitlSummary = summarizeHitlTasks(projects, {
+        search: '',
+        project: ALL_PROJECTS_VALUE,
+        archive: 'all',
+        status: 'all'
+      });
+      expect(hitlSummary).toEqual({
+        taskCount: 1,
+        routineCount: 1,
+        decisionCount: 1,
+        actionCount: 0,
+        totalCount: 1
+      });
+
+      const timeline = filterTasksTimeline(
+        projects,
+        {
+          search: '',
+          project: ALL_PROJECTS_VALUE,
+          archive: 'active',
+          status: 'all',
+          sort: 'default'
+        },
+        new Date(2026, 11, 20, 18, 0)
+      );
+      const keys = timeline.activeGroups.flatMap(g => g.entries.map(e => e.key));
+      expect(keys).toContain('active:alpha:routine:active:shared-slug');
+      expect(keys).toContain('active:alpha:task:active:shared-slug');
+    });
+  });
 });

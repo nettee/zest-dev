@@ -16,19 +16,25 @@ export function HumanInTheLoopCard({
   humanInTheLoop,
   layout = 'adaptive',
   onOpenDocTab,
+  onOpenArtifact,
   defaultOpen = true
 }: {
   humanInTheLoop?: HumanInTheLoop | null;
   layout?: 'adaptive' | 'stacked';
   onOpenDocTab?: (tab: DocumentTabKey) => void;
+  onOpenArtifact?: (relativePath: string) => void;
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const decisions = humanInTheLoop?.decisions ?? [];
   const actions = humanInTheLoop?.actions ?? [];
   const hasPending = decisions.length > 0 || actions.length > 0;
+  const hasDetailedItems = [...decisions, ...actions].some(item => item.includes('\n'));
   const useTwoColumns =
-    layout === 'adaptive' && decisions.length > 0 && actions.length > 0;
+    layout === 'adaptive' &&
+    decisions.length > 0 &&
+    actions.length > 0 &&
+    !hasDetailedItems;
 
   if (!hasPending) {
     return (
@@ -158,6 +164,7 @@ export function HumanInTheLoopCard({
                           content={item}
                           compact
                           onOpenDocTab={onOpenDocTab}
+                          onOpenArtifact={onOpenArtifact}
                         />
                       </div>
                     </li>
@@ -194,6 +201,7 @@ export function HumanInTheLoopCard({
                           content={item}
                           compact
                           onOpenDocTab={onOpenDocTab}
+                          onOpenArtifact={onOpenArtifact}
                         />
                       </div>
                     </li>

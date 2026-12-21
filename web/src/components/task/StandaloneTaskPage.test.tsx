@@ -276,4 +276,87 @@ describe('App route dispatch', () => {
     expect(window.location.pathname).toBe('/');
     expect(await screen.findByText('Project Alpha')).toBeInTheDocument();
   });
+
+  it('renders StandaloneTaskPage for routine routes with sop.md tab and routine archiving', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/projects/alpha/routines/triage');
+
+    const routine = {
+      kind: 'routine' as const,
+      slug: 'triage',
+      projectSlug: 'alpha',
+      archived: false,
+      title: 'Feedback Triage',
+      path: '/Users/dev/workspace/alpha/routines/triage',
+      files: { req: true, sop: true, progress: true },
+      status: 'active' as const,
+      schedule: 'Daily 09:00 BJT',
+      lastRun: '2026-12-21T09:00:00.000Z',
+      progress: null,
+      milestones: [],
+      humanInTheLoop: {
+        decisions: ['**H1** Pick route\n- Evidence: trace 1'],
+        actions: []
+      },
+      checklist: { done: 1, total: 2 },
+      warnings: [],
+      updatedAt: '2026-12-21T09:00:00.000Z'
+    };
+
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/routine?')) {
+        const isArchived = url.includes('archived=1');
+        return Promise.resolve(
+          jsonResponse({
+            project: {
+              slug: 'alpha',
+              archived: false,
+              name: 'Project Alpha',
+              path: '/Users/dev/workspace/alpha',
+              repos: []
+            },
+            routine: { ...routine, archived: isArchived },
+            documents: {
+              progress: '## Open\n- [ ] Check ticket\n\n## Done\n- [x] Old ticket',
+              sop: '# SOP Runbook',
+              req: '# Goal'
+            },
+            artifacts: []
+          })
+        );
+      }
+      if (url === '/api/archive') {
+        return Promise.resolve(jsonResponse({ ok: true }));
+      }
+      return Promise.resolve(jsonResponse({ error: `Unexpected ${url}` }, 500));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Feedback Triage' })).toBeInTheDocument();
+    expect(screen.getByText('Daily 09:00 BJT')).toBeInTheDocument();
+    expect(screen.queryByText('Old ticket')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Documents/i }));
+    expect(await screen.findByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Routine actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive routine' }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'routine',
+          project: 'alpha',
+          routine: 'triage',
+          projectArchived: false
+        })
+      });
+    });
+    expect(window.location.pathname).toBe('/projects/alpha/routines/archived/triage');
+  });
 });

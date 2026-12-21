@@ -199,6 +199,11 @@ function parseRegionLines(
       continue;
     }
 
+    if (/^(?:\s{2,}|\t)\S/.test(line) && current.items.length > 0) {
+      current.items[current.items.length - 1].details.push({ text: trimmed });
+      continue;
+    }
+
     if (options.allowDescription && (!options.skipPreludeUntilCheckbox || seenCheckboxInPrelude)) {
       const text = trimmed.replace(/^>\s?/, '').trim();
       if (text) {

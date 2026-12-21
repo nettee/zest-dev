@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildTaskUrl, isOverviewRoute, parseTaskRoute, projectKey } from './routes';
+import {
+  buildItemUrl,
+  buildTaskUrl,
+  isOverviewRoute,
+  parseDetailRoute,
+  parseTaskRoute,
+  projectKey
+} from './routes';
 
 describe('routes', () => {
   it('parses all four valid task route shapes', () => {
@@ -64,5 +71,52 @@ describe('routes', () => {
     expect(isOverviewRoute('/')).toBe(true);
     expect(isOverviewRoute('/index.html')).toBe(true);
     expect(isOverviewRoute('/projects/alpha/tasks/one')).toBe(false);
+    expect(isOverviewRoute('/projects/alpha/routines/triage')).toBe(false);
+  });
+
+  it('parses and builds routine routes for all four archive combinations', () => {
+    expect(parseDetailRoute('/projects/alpha/routines/triage')).toEqual({
+      kind: 'routine',
+      project: 'alpha',
+      slug: 'triage',
+      archived: false,
+      projectArchived: false
+    });
+    expect(parseDetailRoute('/projects/alpha/routines/archived/triage/')).toEqual({
+      kind: 'routine',
+      project: 'alpha',
+      slug: 'triage',
+      archived: true,
+      projectArchived: false
+    });
+    expect(parseDetailRoute('/projects/archived/alpha/routines/triage')).toEqual({
+      kind: 'routine',
+      project: 'alpha',
+      slug: 'triage',
+      archived: false,
+      projectArchived: true
+    });
+    expect(parseDetailRoute('/projects/archived/alpha/routines/archived/triage')).toEqual({
+      kind: 'routine',
+      project: 'alpha',
+      slug: 'triage',
+      archived: true,
+      projectArchived: true
+    });
+    expect(parseDetailRoute('/projects/alpha/routines/archived')).toBeNull();
+    expect(parseTaskRoute('/projects/alpha/routines/triage')).toBeNull();
+
+    expect(buildItemUrl('routine', 'alpha', 'triage', false, false)).toBe(
+      '/projects/alpha/routines/triage'
+    );
+    expect(buildItemUrl('routine', 'alpha', 'old triage', true, false)).toBe(
+      '/projects/alpha/routines/archived/old%20triage'
+    );
+    expect(buildItemUrl('routine', 'alpha', 'triage', false, true)).toBe(
+      '/projects/archived/alpha/routines/triage'
+    );
+    expect(buildItemUrl('routine', 'alpha', 'triage', true, true)).toBe(
+      '/projects/archived/alpha/routines/archived/triage'
+    );
   });
 });

@@ -134,4 +134,19 @@ describe('extractChecklist', () => {
     const md = ['# Empty Task', '', '## Checklist', '', '## 变更记录', '- Done'].join('\n');
     expect(extractChecklist(md)).toEqual({ groups: [], done: 0, total: 0 });
   });
+
+  it('attaches indented continuation lines to the preceding item details', () => {
+    const md = [
+      '## Open Items',
+      '- [ ] Follow up ticket',
+      '  - Evidence line',
+      '  Continuation text on next line'
+    ].join('\n');
+    const result = extractChecklist(md);
+    expect(result.groups[0].description).toEqual([]);
+    expect(result.groups[0].items[0].details).toEqual([
+      { text: 'Evidence line' },
+      { text: 'Continuation text on next line' }
+    ]);
+  });
 });

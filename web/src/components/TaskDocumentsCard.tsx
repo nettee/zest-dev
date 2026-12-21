@@ -1,34 +1,69 @@
 import { Badge } from '@cloudflare/kumo/components/badge';
+import { Button } from '@cloudflare/kumo/components/button';
 import { Collapsible } from '@cloudflare/kumo/components/collapsible';
+import { Loader } from '@cloudflare/kumo/components/loader';
 import { Surface } from '@cloudflare/kumo/components/surface';
 import { Tabs } from '@cloudflare/kumo/components/tabs';
-import { CaretDownIcon, FileTextIcon } from '@phosphor-icons/react';
-import { useState } from 'react';
-import type { DocumentTabKey, TaskArtifact, TaskDocuments } from '../types/dashboard';
+import { CaretDownIcon, FileTextIcon, XIcon } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
+import { fetchArtifactContent } from '../lib/api';
+import type {
+  DocumentTabKey,
+  TaskArtifact,
+  TaskDocuments,
+  WorkItemKind
+} from '../types/dashboard';
 import { MarkdownView } from './MarkdownView';
+import { WarningsBanner } from './WarningsBanner';
 
-const DOC_KEYS: DocumentTabKey[] = ['progress', 'plan', 'req'];
+const TASK_DOC_KEYS: DocumentTabKey[] = ['progress', 'plan', 'req'];
+const ROUTINE_DOC_KEYS: DocumentTabKey[] = ['progress', 'sop', 'req'];
+
+export interface ArtifactContext {
+  kind: WorkItemKind;
+  project: string;
+  slug: string;
+  archived: boolean;
+  projectArchived: boolean;
+}
 
 export function TaskDocumentsCard({
+  kind = 'task',
   documents,
   artifacts = [],
+  artifactContext,
+  selectedArtifact: controlledArtifact,
+  onSelectArtifact,
   activeTab,
   onTabChange,
   open: controlledOpen,
   onOpenChange,
   onOpenDocTab,
+  onOpenArtifact,
   defaultOpen = false
 }: {
+  kind?: WorkItemKind;
   documents: TaskDocuments;
   artifacts?: TaskArtifact[];
+  artifactContext?: ArtifactContext;
+  selectedArtifact?: string | null;
+  onSelectArtifact?: (relativePath: string | null) => void;
   activeTab: DocumentTabKey;
   onTabChange: (tab: DocumentTabKey) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onOpenDocTab?: (tab: DocumentTabKey) => void;
+  onOpenArtifact?: (relativePath: string) => void;
   defaultOpen?: boolean;
 }) {
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const [internalArtifact, setInternalArtifact] = useState<string | null>(null);
+  const [artifactState, setArtifactState] = useState<{
+    requestKey: string | null;
+    error: string | null;
+    content: string | null;
+  }>({ requestKey: null, error: null, content: null });
+
   const open = controlledOpen ?? internalOpen;
   const setOpen = (next: boolean) => {
     if (onOpenChange) {
@@ -37,7 +72,78 @@ export function TaskDocumentsCard({
       setInternalOpen(next);
     }
   };
-  const availableTabs = DOC_KEYS.filter(key => documents[key] !== null);
+  const selectedArtifact =
+    controlledArtifact !== undefined ? controlledArtifact : internalArtifact;
+  const setSelectedArtifact = (next: string | null) => {
+    if (onSelectArtifact) {
+      onSelectArtifact(next);
+    } else {
+      setInternalArtifact(next);
+    }
+  };
+
+  const artifactKind = artifactContext?.kind ?? null;
+  const artifactProject = artifactContext?.project ?? null;
+  const artifactSlug = artifactContext?.slug ?? null;
+  const artifactArchived = Boolean(artifactContext?.archived);
+  const artifactProjectArchived = Boolean(artifactContext?.projectArchived);
+  const requestKey =
+    selectedArtifact && artifactKind && artifactProject && artifactSlug
+      ? `${artifactKind}:${artifactProject}:${artifactProjectArchived ? 1 : 0}:${artifactSlug}:${artifactArchived ? 1 : 0}:${selectedArtifact}`
+      : null;
+
+  useEffect(() => {
+    if (!selectedArtifact || !artifactKind || !artifactProject || !artifactSlug || !requestKey) {
+      return;
+    }
+    let cancelled = false;
+    fetchArtifactContent({
+      kind: artifactKind,
+      project: artifactProject,
+      slug: artifactSlug,
+      archived: artifactArchived,
+      projectArchived: artifactProjectArchived,
+      path: selectedArtifact
+    })
+      .then(result => {
+        if (!cancelled) {
+          setArtifactState({
+            requestKey,
+            error: null,
+            content: result.content
+          });
+        }
+      })
+      .catch(error => {
+        if (!cancelled) {
+          setArtifactState({
+            requestKey,
+            error: error instanceof Error ? error.message : 'Failed to load artifact',
+            content: null
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedArtifact,
+    artifactKind,
+    artifactProject,
+    artifactSlug,
+    artifactArchived,
+    artifactProjectArchived,
+    requestKey
+  ]);
+
+  const isArtifactLoading = Boolean(requestKey) && artifactState.requestKey !== requestKey;
+  const activeArtifactError =
+    requestKey && artifactState.requestKey === requestKey ? artifactState.error : null;
+  const activeArtifactContent =
+    requestKey && artifactState.requestKey === requestKey ? artifactState.content : null;
+
+  const docKeys = kind === 'routine' ? ROUTINE_DOC_KEYS : TASK_DOC_KEYS;
+  const availableTabs = docKeys.filter(key => documents[key] !== null && documents[key] !== undefined);
   const hasDocs = availableTabs.length > 0;
   const hasArtifacts = artifacts.length > 0;
 
@@ -49,6 +155,13 @@ export function TaskDocumentsCard({
     ? activeTab
     : (availableTabs[0] ?? 'progress');
   const badgeCount = hasDocs ? availableTabs.length : artifacts.length;
+  const handleArtifactClick = (name: string) => {
+    if (onOpenArtifact) {
+      onOpenArtifact(name);
+    } else {
+      setSelectedArtifact(name);
+    }
+  };
 
   return (
     <Surface
@@ -81,37 +194,100 @@ export function TaskDocumentsCard({
                 variant="underline"
                 size="sm"
                 aria-label="Task documents"
-                tabs={DOC_KEYS.map(key => ({
+                tabs={docKeys.map(key => ({
                   value: key,
                   label: <span className="font-mono">{key}.md</span>,
-                  disabled: documents[key] === null
+                  disabled: documents[key] === null || documents[key] === undefined
                 }))}
                 value={resolvedTab}
-                onValueChange={val => onTabChange(val as DocumentTabKey)}
+                onValueChange={val => {
+                  setSelectedArtifact(null);
+                  onTabChange(val as DocumentTabKey);
+                }}
                 className="mb-3"
               />
-              <MarkdownView
-                content={documents[resolvedTab]}
-                onOpenDocTab={onOpenDocTab}
-              />
+              {!selectedArtifact && (
+                <MarkdownView
+                  content={documents[resolvedTab]}
+                  onOpenDocTab={onOpenDocTab}
+                  onOpenArtifact={artifactContext ? handleArtifactClick : undefined}
+                />
+              )}
             </>
           )}
 
+          {selectedArtifact && (
+            <div className="rounded-lg border border-kumo-line bg-kumo-recessed/35 p-3">
+              <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-kumo-hairline pb-2">
+                <span className="min-w-0 truncate font-mono text-xs font-semibold text-kumo-strong">
+                  {selectedArtifact}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  shape="square"
+                  aria-label="Close artifact preview"
+                  title="Back to documents"
+                  icon={<XIcon size={13} />}
+                  onClick={() => setSelectedArtifact(null)}
+                />
+              </div>
+              {isArtifactLoading ? (
+                <div className="flex items-center gap-2 py-4 text-xs text-kumo-subtle">
+                  <Loader size="sm" />
+                  <span>Loading {selectedArtifact}…</span>
+                </div>
+              ) : activeArtifactError ? (
+                <WarningsBanner title="Failed to load artifact" warnings={[activeArtifactError]} />
+              ) : (
+                <MarkdownView
+                  content={activeArtifactContent}
+                  onOpenDocTab={onOpenDocTab}
+                  onOpenArtifact={artifactContext ? handleArtifactClick : undefined}
+                />
+              )}
+            </div>
+          )}
+
           {hasArtifacts && (
-            <section className={hasDocs ? 'mt-4 border-t border-kumo-hairline pt-3' : undefined}>
+            <section className={hasDocs || selectedArtifact ? 'mt-4 border-t border-kumo-hairline pt-3' : undefined}>
               <h3 className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-wider text-kumo-subtle">
                 Sibling Artifacts
               </h3>
               <div className="flex flex-wrap gap-1.5">
-                {artifacts.map(artifact => (
-                  <span
-                    key={artifact.name}
-                    className="rounded-md border border-kumo-line bg-kumo-recessed px-2 py-0.5 font-mono text-[11px] text-kumo-subtle"
-                  >
-                    {artifact.name}
-                    {artifact.type === 'directory' ? '/' : ''}
-                  </span>
-                ))}
+                {artifacts.map(artifact => {
+                  const isPreviewable =
+                    Boolean(artifactContext) &&
+                    artifact.type === 'file' &&
+                    /\.md$/i.test(artifact.name);
+                  const isActive = selectedArtifact === artifact.name;
+                  if (isPreviewable) {
+                    return (
+                      <button
+                        key={artifact.name}
+                        type="button"
+                        onClick={() => handleArtifactClick(artifact.name)}
+                        className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand ${
+                          isActive
+                            ? 'border-kumo-brand bg-kumo-info-tint font-semibold text-kumo-link'
+                            : 'border-kumo-line bg-kumo-recessed text-kumo-link hover:border-kumo-brand hover:bg-kumo-info-tint/60'
+                        }`}
+                      >
+                        {artifact.name}
+                      </button>
+                    );
+                  }
+                  return (
+                    <span
+                      key={artifact.name}
+                      className="rounded-md border border-kumo-line bg-kumo-recessed px-2 py-0.5 font-mono text-[11px] text-kumo-subtle"
+                    >
+                      {artifact.name}
+                      {artifact.type === 'directory' ? '/' : ''}
+                    </span>
+                  );
+                })}
               </div>
             </section>
           )}

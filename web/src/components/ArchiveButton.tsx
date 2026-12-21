@@ -59,13 +59,18 @@ export function ArchiveActionMenu({
   onToggle
 }: {
   archived: boolean;
-  entityType: 'task' | 'project';
+  entityType: 'task' | 'routine' | 'project';
   busy?: boolean;
   variant?: 'secondary' | 'ghost';
   size?: 'xs' | 'sm' | 'base';
   onToggle: () => void;
 }) {
-  const triggerLabel = entityType === 'project' ? 'Project actions' : 'Task actions';
+  const triggerLabel =
+    entityType === 'project'
+      ? 'Project actions'
+      : entityType === 'routine'
+        ? 'Routine actions'
+        : 'Task actions';
   const itemLabel = archived ? `Unarchive ${entityType}` : `Archive ${entityType}`;
 
   return (

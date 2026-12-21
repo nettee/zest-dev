@@ -1,5 +1,7 @@
 import { Badge } from '@cloudflare/kumo/components/badge';
 import {
+  ArrowsClockwiseIcon,
+  CalendarBlankIcon,
   CaretDownIcon,
   ClipboardTextIcon,
   FolderSimpleIcon,
@@ -7,10 +9,82 @@ import {
 } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { formatDateTime, formatTaskDate } from '../../lib/format';
-import type { ProjectItem, TaskItem } from '../../types/dashboard';
+import { splitHitlEntry } from '../../lib/markdown';
+import { isRoutineItem, type ProjectItem, type WorkItem } from '../../types/dashboard';
 import { ArchiveIconButton } from '../ArchiveButton';
 import { MarkdownView } from '../MarkdownView';
 import { ProgressBar } from '../ProgressBar';
+
+function InlineHitlEntry({
+  item,
+  tone
+}: {
+  item: string;
+  tone: 'decision' | 'action';
+}) {
+  const { headline, detail } = splitHitlEntry(item);
+  const [expanded, setExpanded] = useState(false);
+
+  const cardClass =
+    tone === 'decision'
+      ? 'border-amber-200/80 bg-kumo-base/95 dark:border-amber-500/25 dark:bg-kumo-base/85'
+      : 'border-blue-200/80 bg-kumo-base/95 dark:border-blue-500/25 dark:bg-kumo-base/85';
+  const dotClass =
+    tone === 'decision'
+      ? 'bg-amber-500 dark:bg-amber-400'
+      : 'bg-blue-500 dark:bg-blue-400';
+  const toggleClass =
+    tone === 'decision'
+      ? 'text-amber-800 hover:bg-amber-100/80 dark:text-amber-300 dark:hover:bg-amber-500/20'
+      : 'text-blue-800 hover:bg-blue-100/80 dark:text-blue-300 dark:hover:bg-blue-500/20';
+
+  if (detail === null) {
+    return (
+      <li className={`flex min-w-0 items-start gap-2 rounded-md border px-2.5 py-1.5 ${cardClass}`}>
+        <span
+          aria-hidden="true"
+          className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`}
+        />
+        <div className="min-w-0 flex-1">
+          <MarkdownView content={item} compact />
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <li className={`flex min-w-0 flex-col gap-1.5 rounded-md border px-2.5 py-1.5 ${cardClass}`}>
+      <div className="flex min-w-0 items-start gap-2">
+        <span
+          aria-hidden="true"
+          className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`}
+        />
+        <div className="min-w-0 flex-1">
+          <MarkdownView content={headline} compact />
+        </div>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(prev => !prev)}
+          className={`inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand ${toggleClass}`}
+        >
+          <span>{expanded ? 'Hide' : 'Details'}</span>
+          <CaretDownIcon
+            size={10}
+            weight="bold"
+            className={`transition-transform duration-150 ${expanded ? '' : '-rotate-90'}`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+      {expanded && (
+        <div className="ml-3.5 border-l-2 border-kumo-hairline pl-2.5">
+          <MarkdownView content={detail} compact />
+        </div>
+      )}
+    </li>
+  );
+}
 
 function TaskInlineHitl({
   taskTitle,
@@ -23,7 +97,8 @@ function TaskInlineHitl({
 }) {
   const hasDecisions = decisions.length > 0;
   const hasActions = actions.length > 0;
-  const useTwoColumns = hasDecisions && hasActions;
+  const hasDetailedItems = [...decisions, ...actions].some(item => item.includes('\n'));
+  const useTwoColumns = hasDecisions && hasActions && !hasDetailedItems;
   const tone = hasDecisions ? 'warning' : 'info';
 
   return (
@@ -61,18 +136,7 @@ function TaskInlineHitl({
               </div>
               <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
                 {decisions.map((item, idx) => (
-                  <li
-                    key={`d-${idx}`}
-                    className="flex min-w-0 items-start gap-2 rounded-md border border-amber-200/80 bg-kumo-base/95 px-2.5 py-1.5 dark:border-amber-500/25 dark:bg-kumo-base/85"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <MarkdownView content={item} compact />
-                    </div>
-                  </li>
+                  <InlineHitlEntry key={`d-${idx}`} item={item} tone="decision" />
                 ))}
               </ul>
             </section>
@@ -93,18 +157,7 @@ function TaskInlineHitl({
               </div>
               <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
                 {actions.map((item, idx) => (
-                  <li
-                    key={`a-${idx}`}
-                    className="flex min-w-0 items-start gap-2 rounded-md border border-blue-200/80 bg-kumo-base/95 px-2.5 py-1.5 dark:border-blue-500/25 dark:bg-kumo-base/85"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500 dark:bg-blue-400"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <MarkdownView content={item} compact />
-                    </div>
-                  </li>
+                  <InlineHitlEntry key={`a-${idx}`} item={item} tone="action" />
                 ))}
               </ul>
             </section>
@@ -125,21 +178,24 @@ export function TaskRow({
   onToggleArchive
 }: {
   project: ProjectItem;
-  task: TaskItem;
+  task: WorkItem;
   busy?: boolean;
   showProject?: boolean;
   now?: Date;
   onSelect: () => void;
   onToggleArchive: () => void;
 }) {
-  const msDone = task.milestones.filter(m => m.done).length;
-  const msTotal = task.milestones.length;
+  const isRoutine = isRoutineItem(task);
+  const msDone = isRoutine ? 0 : task.milestones.filter(m => m.done).length;
+  const msTotal = isRoutine ? 0 : task.milestones.length;
+  const openCount = Math.max(0, task.checklist.total - task.checklist.done);
   const decisions = task.humanInTheLoop?.decisions ?? [];
   const actions = task.humanInTheLoop?.actions ?? [];
   const pendingDecisions = decisions.length;
   const pendingActions = actions.length;
   const pendingHitl = pendingDecisions + pendingActions;
-  const isDone = !task.archived && task.progress === 100;
+  const isDone = !isRoutine && !task.archived && task.progress === 100;
+  const isPaused = isRoutine && task.status === 'paused';
   const isMuted = task.archived || (showProject && project.archived);
   const formattedDate = formatTaskDate(task.updatedAt, now);
   const [hitlExpanded, setHitlExpanded] = useState(!isMuted);
@@ -167,6 +223,21 @@ export function TaskRow({
                 >
                   {task.title}
                 </span>
+                {isRoutine ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-violet-300/80 bg-violet-50 px-1.5 py-0 text-[10.5px] font-semibold text-violet-800 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-200">
+                    <ArrowsClockwiseIcon size={10} weight="bold" aria-hidden="true" />
+                    Routine
+                  </span>
+                ) : (
+                  <span className="inline-flex shrink-0 items-center rounded-full border border-kumo-line bg-kumo-recessed px-1.5 py-0 text-[10.5px] font-medium text-kumo-subtle">
+                    Task
+                  </span>
+                )}
+                {isPaused && (
+                  <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
+                    Paused
+                  </Badge>
+                )}
                 {isDone && (
                   <Badge variant="success" className="px-1.5 py-0 text-[11px]">
                     Done
@@ -228,9 +299,18 @@ export function TaskRow({
                 </span>
               )}
               <span className="truncate">{task.slug}</span>
-              <span className="inline-flex items-center gap-1 font-sans tabular-nums lg:hidden">
-                MS {msDone}/{msTotal}
-              </span>
+              {!isRoutine ? (
+                <span className="inline-flex items-center gap-1 font-sans tabular-nums lg:hidden">
+                  MS {msDone}/{msTotal}
+                </span>
+              ) : (
+                task.schedule && (
+                  <span className="inline-flex items-center gap-1 font-sans lg:hidden">
+                    <CalendarBlankIcon size={11} aria-hidden="true" />
+                    {task.schedule}
+                  </span>
+                )
+              )}
               <span
                 className="tabular-nums lg:hidden"
                 title={`Updated ${formatDateTime(task.updatedAt)}`}
@@ -244,7 +324,7 @@ export function TaskRow({
           <div className="shrink-0 lg:hidden">
             <ArchiveIconButton
               archived={task.archived}
-              label={`task ${task.title}`}
+              label={`${isRoutine ? 'routine' : 'task'} ${task.title}`}
               busy={busy}
               size="sm"
               onClick={event => {
@@ -254,37 +334,76 @@ export function TaskRow({
             />
           </div>
 
-          {/* Desktop milestone strip */}
-          <div
-            onClick={onSelect}
-            className="hidden cursor-pointer items-center gap-2 lg:flex"
-            title={msTotal > 0 ? `${msDone} of ${msTotal} milestones completed` : 'No milestones'}
-          >
-            <div className="flex items-center gap-1">
-              {task.milestones.slice(0, 10).map((milestone, index) => (
-                <span
-                  key={`${index}-${milestone.name}`}
-                  title={milestone.name}
-                  className={`h-2 w-2 rounded-full transition-colors ${
-                    milestone.done
-                      ? 'bg-emerald-500 dark:bg-emerald-400'
-                      : 'bg-kumo-interact'
-                  }`}
-                />
-              ))}
+          {/* Desktop milestone / schedule slot */}
+          {isRoutine ? (
+            <div
+              onClick={onSelect}
+              className="hidden cursor-pointer items-center justify-end lg:flex"
+            >
+              {task.schedule && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-kumo-hairline bg-kumo-recessed px-1.5 py-0.5 text-[11px] text-kumo-subtle">
+                  <CalendarBlankIcon size={11} aria-hidden="true" />
+                  {task.schedule}
+                </span>
+              )}
             </div>
-            <span className="min-w-[30px] text-right text-xs text-kumo-subtle tabular-nums">
-              {msDone}/{msTotal}
-            </span>
-          </div>
+          ) : (
+            <div
+              onClick={onSelect}
+              className="hidden cursor-pointer items-center gap-2 lg:flex"
+              title={msTotal > 0 ? `${msDone} of ${msTotal} milestones completed` : 'No milestones'}
+            >
+              <div className="flex items-center gap-1">
+                {task.milestones.slice(0, 10).map((milestone, index) => (
+                  <span
+                    key={`${index}-${milestone.name}`}
+                    title={milestone.name}
+                    className={`h-2 w-2 rounded-full transition-colors ${
+                      milestone.done
+                        ? 'bg-emerald-500 dark:bg-emerald-400'
+                        : 'bg-kumo-interact'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="min-w-[30px] text-right text-xs text-kumo-subtle tabular-nums">
+                {msDone}/{msTotal}
+              </span>
+            </div>
+          )}
 
-          {/* Progress bar (full width on narrow, Col 3 on wide) */}
-          <div onClick={onSelect} className="hidden cursor-pointer items-center gap-2.5 lg:flex">
-            <ProgressBar value={task.progress} size="sm" />
-            <span className="min-w-[36px] text-right text-xs font-semibold text-kumo-default tabular-nums">
-              {task.progress !== null ? `${task.progress}%` : '—'}
-            </span>
-          </div>
+          {/* Desktop progress / open-items slot */}
+          {isRoutine ? (
+            <div
+              onClick={onSelect}
+              className="hidden cursor-pointer items-center justify-end lg:flex"
+              title={
+                task.checklist.total > 0
+                  ? `${openCount} open, ${task.checklist.done} done`
+                  : undefined
+              }
+            >
+              {task.checklist.total > 0 ? (
+                <Badge
+                  variant={openCount > 0 ? 'info' : 'success'}
+                  className="px-2 py-0 font-mono text-[11px] tabular-nums"
+                >
+                  {openCount} open
+                </Badge>
+              ) : (
+                <span className="text-xs font-medium text-kumo-subtle">
+                  {isPaused ? 'Paused' : 'Active'}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div onClick={onSelect} className="hidden cursor-pointer items-center gap-2.5 lg:flex">
+              <ProgressBar value={task.progress} size="sm" />
+              <span className="min-w-[36px] text-right text-xs font-semibold text-kumo-default tabular-nums">
+                {task.progress !== null ? `${task.progress}%` : '—'}
+              </span>
+            </div>
+          )}
 
           {/* Desktop date */}
           <div
@@ -299,7 +418,7 @@ export function TaskRow({
           <div className="hidden items-center justify-end lg:flex">
             <ArchiveIconButton
               archived={task.archived}
-              label={`task ${task.title} (${project.slug})`}
+              label={`${isRoutine ? 'routine' : 'task'} ${task.title} (${project.slug})`}
               busy={busy}
               size="sm"
               className="opacity-65 group-hover:opacity-100 focus-visible:opacity-100"
@@ -311,13 +430,30 @@ export function TaskRow({
           </div>
         </div>
 
-        {/* Narrow progress bar */}
-        <div onClick={onSelect} className="flex cursor-pointer items-center gap-2.5 lg:hidden">
-          <ProgressBar value={task.progress} size="sm" />
-          <span className="min-w-[36px] text-right text-xs font-semibold text-kumo-default tabular-nums">
-            {task.progress !== null ? `${task.progress}%` : '—'}
-          </span>
-        </div>
+        {/* Narrow progress / open-items slot */}
+        {isRoutine ? (
+          <div onClick={onSelect} className="flex cursor-pointer items-center gap-2 lg:hidden">
+            {task.checklist.total > 0 ? (
+              <Badge
+                variant={openCount > 0 ? 'info' : 'success'}
+                className="px-2 py-0 font-mono text-[11px] tabular-nums"
+              >
+                {openCount} open
+              </Badge>
+            ) : (
+              <span className="text-xs font-medium text-kumo-subtle">
+                {isPaused ? 'Paused' : 'Active'}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div onClick={onSelect} className="flex cursor-pointer items-center gap-2.5 lg:hidden">
+            <ProgressBar value={task.progress} size="sm" />
+            <span className="min-w-[36px] text-right text-xs font-semibold text-kumo-default tabular-nums">
+              {task.progress !== null ? `${task.progress}%` : '—'}
+            </span>
+          </div>
+        )}
       </div>
 
       {pendingHitl > 0 && hitlExpanded && (

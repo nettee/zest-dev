@@ -10,7 +10,7 @@ import { useViewMode } from '../../hooks/useViewMode';
 import {
   fetchOverview,
   fetchProjectDetail,
-  fetchTaskDetail,
+  fetchWorkItemDetail,
   postArchiveAction
 } from '../../lib/api';
 import {
@@ -26,9 +26,10 @@ import type {
   ArchiveScopeFilter,
   DocumentTabKey,
   ProjectItem,
-  TaskItem,
   TaskSortOption,
   TaskStatusFilter,
+  WorkItem,
+  WorkItemKind,
   WorkspaceOverview
 } from '../../types/dashboard';
 import { WarningsBanner } from '../WarningsBanner';
@@ -40,7 +41,7 @@ import { TimeGroupCard } from './TimeGroupCard';
 
 interface ArchiveActionParams {
   action: ArchiveAction;
-  type: 'project' | 'task';
+  type: 'project' | 'task' | 'routine';
   projectSlug: string;
   taskSlug?: string;
   projectArchived?: boolean;
@@ -147,6 +148,7 @@ export function OverviewPage({
 
   const openTaskDrawer = useCallback(
     async (
+      itemKind: WorkItemKind,
       projectSlug: string,
       taskSlug: string,
       archived: boolean,
@@ -154,8 +156,10 @@ export function OverviewPage({
       { keepOpen = false } = {}
     ) => {
       if (!keepOpen) {
+        setActiveDocTab('progress');
         setDrawerState({
           kind: 'task',
+          itemKind,
           projectSlug,
           taskSlug,
           archived,
@@ -167,26 +171,32 @@ export function OverviewPage({
       }
 
       try {
-        const detail = await fetchTaskDetail({
+        const detail = await fetchWorkItemDetail({
+          kind: itemKind,
           project: projectSlug,
-          task: taskSlug,
+          slug: taskSlug,
           archived,
           projectArchived
         });
         setDrawerState({
           kind: 'task',
+          itemKind: detail.kind,
           projectSlug: detail.project.slug,
-          taskSlug: detail.task.slug,
-          archived: Boolean(detail.task.archived),
+          taskSlug: detail.item.slug,
+          archived: Boolean(detail.item.archived),
           projectArchived: Boolean(detail.project.archived),
           loading: false,
           error: null,
           detail
         });
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to load task';
+        const message =
+          error instanceof Error ? error.message : `Failed to load ${itemKind}`;
         setDrawerState(prev =>
-          prev.kind === 'task' && prev.taskSlug === taskSlug && prev.projectSlug === projectSlug
+          prev.kind === 'task' &&
+          prev.itemKind === itemKind &&
+          prev.taskSlug === taskSlug &&
+          prev.projectSlug === projectSlug
             ? { ...prev, loading: false, error: message }
             : prev
         );
@@ -250,7 +260,7 @@ export function OverviewPage({
       const busyKey =
         type === 'project'
           ? `project:${projectSlug}:${action === 'archive' ? 0 : 1}`
-          : `task:${projectSlug}:${projectArchived ? 1 : 0}:${taskSlug ?? ''}`;
+          : `${type}:${projectSlug}:${projectArchived ? 1 : 0}:${taskSlug ?? ''}`;
 
       setBusyKeys(prev => {
         const next = new Set(prev);
@@ -261,12 +271,19 @@ export function OverviewPage({
       const payload =
         type === 'project'
           ? ({ type: 'project', project: projectSlug } as const)
-          : ({
-              type: 'task',
-              project: projectSlug,
-              task: taskSlug ?? '',
-              projectArchived: Boolean(projectArchived)
-            } as const);
+          : type === 'routine'
+            ? ({
+                type: 'routine',
+                project: projectSlug,
+                routine: taskSlug ?? '',
+                projectArchived: Boolean(projectArchived)
+              } as const)
+            : ({
+                type: 'task',
+                project: projectSlug,
+                task: taskSlug ?? '',
+                projectArchived: Boolean(projectArchived)
+              } as const);
 
       try {
         await postArchiveAction(action, payload);
@@ -275,12 +292,13 @@ export function OverviewPage({
         const currentDrawer = drawerRef.current;
         if (currentDrawer.kind === 'task') {
           if (
-            type === 'task' &&
+            type === currentDrawer.itemKind &&
             currentDrawer.projectSlug === projectSlug &&
             currentDrawer.taskSlug === taskSlug &&
             currentDrawer.projectArchived === Boolean(projectArchived)
           ) {
             await openTaskDrawer(
+              currentDrawer.itemKind,
               projectSlug,
               taskSlug ?? '',
               action === 'archive',
@@ -289,6 +307,7 @@ export function OverviewPage({
             );
           } else if (type === 'project' && currentDrawer.projectSlug === projectSlug) {
             await openTaskDrawer(
+              currentDrawer.itemKind,
               projectSlug,
               currentDrawer.taskSlug,
               currentDrawer.archived,
@@ -430,7 +449,7 @@ export function OverviewPage({
       return busyKeys.has(`project:${drawerState.projectSlug}:${drawerState.archived ? 1 : 0}`);
     }
     return busyKeys.has(
-      `task:${drawerState.projectSlug}:${drawerState.projectArchived ? 1 : 0}:${drawerState.taskSlug}`
+      `${drawerState.itemKind}:${drawerState.projectSlug}:${drawerState.projectArchived ? 1 : 0}:${drawerState.taskSlug}`
     );
   }, [drawerState, busyKeys]);
 
@@ -485,18 +504,19 @@ export function OverviewPage({
         now={referenceNow}
         busyKeys={busyKeys}
         onToggleCollapse={() => toggleTimeGroupCollapse(collapseKey)}
-        onSelectTask={(project: ProjectItem, task: TaskItem) =>
+        onSelectTask={(project: ProjectItem, task: WorkItem) =>
           void openTaskDrawer(
+            task.kind ?? 'task',
             project.slug,
             task.slug,
             Boolean(task.archived),
             Boolean(project.archived)
           )
         }
-        onToggleTaskArchive={(project: ProjectItem, task: TaskItem) =>
+        onToggleTaskArchive={(project: ProjectItem, task: WorkItem) =>
           void performArchive({
             action: task.archived ? 'unarchive' : 'archive',
-            type: 'task',
+            type: task.kind ?? 'task',
             projectSlug: project.slug,
             taskSlug: task.slug,
             projectArchived: Boolean(project.archived),
@@ -539,18 +559,19 @@ export function OverviewPage({
             label: project.name
           })
         }
-        onSelectTask={(task: TaskItem) =>
+        onSelectTask={(task: WorkItem) =>
           void openTaskDrawer(
+            task.kind ?? 'task',
             project.slug,
             task.slug,
             Boolean(task.archived),
             Boolean(project.archived)
           )
         }
-        onToggleTaskArchive={(task: TaskItem) =>
+        onToggleTaskArchive={(task: WorkItem) =>
           void performArchive({
             action: task.archived ? 'unarchive' : 'archive',
-            type: 'task',
+            type: task.kind ?? 'task',
             projectSlug: project.slug,
             taskSlug: task.slug,
             projectArchived: Boolean(project.archived),
@@ -716,11 +737,11 @@ export function OverviewPage({
           if (drawerState.kind === 'task') {
             void performArchive({
               action: drawerState.archived ? 'unarchive' : 'archive',
-              type: 'task',
+              type: drawerState.itemKind,
               projectSlug: drawerState.projectSlug,
               taskSlug: drawerState.taskSlug,
               projectArchived: drawerState.projectArchived,
-              label: drawerState.detail?.task.title ?? drawerState.taskSlug
+              label: drawerState.detail?.item.title ?? drawerState.taskSlug
             });
           } else if (drawerState.kind === 'project') {
             void performArchive({

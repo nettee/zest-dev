@@ -17,21 +17,29 @@ A project is a lightweight context workspace (usually its own git repo), not a c
 ├── .gitignore          # Ignore repos/ and local secrets/artifacts
 ├── repos/              # Symlinks to stable local repo clones
 ├── docs/               # Current-state durable docs
-└── tasks/
-    ├── <slug>/         # Active tasks (kebab-case, no date prefix)
+├── tasks/
+│   ├── <slug>/         # Active tasks (kebab-case, no date prefix)
+│   │   ├── req.md
+│   │   ├── plan.md
+│   │   └── progress.md
+│   └── archived/
+│       └── <slug>/     # Completed or closed tasks
+└── routines/
+    ├── <slug>/         # Recurring / long-running HITL loops
     │   ├── req.md
-    │   ├── plan.md
+    │   ├── sop.md
     │   └── progress.md
     └── archived/
-        └── <slug>/     # Completed or closed tasks
+        └── <slug>/     # Retired routines
 ```
 
 ### Placement boundaries
 
-- **`AGENTS.md`**: Keep brief and stable. Hold only the project goal, key rules/guardrails, repo map (`repos/*` → remote & role), and links to key `docs/`. Do not list tasks, task status, or `tasks/` links—tasks are volatile and archived independently, so referencing them here drifts. Do not accumulate process logs or long delivery narratives.
+- **`AGENTS.md`**: Keep brief and stable. Hold only the project goal, key rules/guardrails, repo map (`repos/*` → remote & role), and links to key `docs/`. Do not list tasks, task status, or `tasks/` links (nor routines, routine status, or `routines/` links)—they are volatile and archived independently, so referencing them here drifts. Do not accumulate process logs or long delivery narratives.
 - **`docs/`**: Hold durable **current state** only (architecture, system/environment baselines, runbooks). Update in place when state changes; keep episodic history out.
 - **`repos/`**: Symlinks to existing local clones only; always gitignored.
-- **`tasks/`**: Hold all process-oriented work; discover active and archived tasks from `tasks/` directly rather than indexing them in `AGENTS.md`. When a task finishes or closes, move it to `tasks/archived/<slug>/`.
+- **`tasks/`**: Hold finite, goal-converging work; discover active and archived tasks from `tasks/` directly rather than indexing them in `AGENTS.md`. When a task finishes or closes, move it to `tasks/archived/<slug>/`.
+- **`routines/`**: Hold recurring or ongoing work (e.g., scheduled triage, periodic monitoring) that does not converge to 100%; discover active and archived routines from `routines/` directly. When a routine is permanently retired, move it to `routines/archived/<slug>/`.
 
 ## Task structure
 
@@ -77,10 +85,56 @@ Keep the body short and scannable:
    - **Gates (`🚦 G1`, `🚦 G2`, …)**: special items for prerequisites required before continuing (others' work, observation conditions, or user confirmation), placed before the work they guard. Do not treat gates as separate dashboard metadata; surface a gate in `human_in_the_loop` only when reaching it requires human input or action.
 3. Brief reverse-chronological changelog for material shifts or milestones only.
 
-### Dashboard link when creating a task
+## Routine structure
 
-Whenever you create a new task under `tasks/<task-slug>/`, include its local dashboard page URL in your response so the user can open it directly:
+Use `routines/<slug>/` for recurring or long-running loops (e.g., scheduled user-feedback triage, periodic alert review) whose purpose is **continuous HITL reporting and follow-up**, not linear progression toward 100% completion.
 
-- URL format: `http://localhost:<port>/projects/<project-slug>/tasks/<task-slug>` (archived: `/projects/<project-slug>/tasks/archived/<task-slug>`).
-- `<project-slug>` is the project root directory name; `<task-slug>` is the task directory name (URL-encode if needed).
+Every routine under `routines/<slug>/` uses three files with distinct ownership:
+
+- **`req.md`**: Confirmed user intent, scope, trigger sources, triage principles, and guardrails.
+- **`sop.md`**: Living SOP, runbook, tool commands, triage rules, and lessons learned updated as runs reveal edge cases.
+- **`progress.md`**: Ongoing HITL and open-item board. Put bulky per-run ledgers or evidence in sibling Markdown files (e.g., `runs/YYYY-MM-DD.md` or `pilot-run-YYYY-MM-DD.md`) and link to them—sibling `.md` files are clickable directly in the dashboard.
+
+**Do NOT use `progress` (0–100), `milestones` (`🏁 M`), `gates` (`🚦 G`), or `P1`/`P2`/`P3` delivery phases in routines.**
+
+### Routine `progress.md` format
+
+```yaml
+---
+status: active
+schedule: "Daily 09:00 BJT"
+last_run: "2026-12-21T16:58:00+08:00"
+human_in_the_loop:
+  decisions:
+    - |
+      **H2** [OPEND-8045](https://example.com/OPEND-8045): Upstream returns early `finish_reason="length"`
+      - **Evidence**: Trace `66a2...` confirms gateway did not clamp output tokens (601/442/718 tokens).
+      - **Options**: A. File vendor ticket; B. Shift primary route.
+      - **Recommendation**: Option A first while monitoring impact.
+  actions:
+    - |
+      **H6** Review and merge [org/repo#2356](https://example.com/org/repo/pulls/2356)
+      - **Scope**: Maps upstream HTTP 422 to `400 invalid_request`; tests pass locally.
+---
+```
+
+- `status` *(optional, default `active`)*: `active` or `paused`.
+- `schedule` *(optional)*: human-readable trigger cadence (e.g., `"Hourly"`, `"Daily 09:00 BJT"`, `"Manual"`).
+- `last_run` *(optional)*: ISO timestamp or short label for the most recent execution.
+- `human_in_the_loop` *(optional, omit when empty)*: same mapping as tasks (`decisions` and `actions` lists of Markdown strings, sequential IDs `H1`, `H2`, … without renumbering). For routines, prefer **multi-line YAML block scalars (`- |`)** with a concise headline on the first line followed by structured facts/evidence, options, recommendation, and links—so the user can observe and decide directly on the dashboard.
+
+Organize the routine `progress.md` body by status rather than delivery phases:
+
+1. One-line header links to `req.md`, `sop.md`, and recent run ledgers.
+2. **Open / active items at the top**: detailed checklist entries with nested indented bullets covering current state, evidence, external links, and next steps. (Completed groups collapse by default in the dashboard.)
+3. **Completed items below**: concise single-line entries for recently resolved items; archive older run-by-run history into sibling Markdown files.
+4. Brief reverse-chronological changelog for material shifts only.
+
+## Dashboard link when creating a task or routine
+
+Whenever you create a new task or routine, include its local dashboard page URL in your response so the user can open it directly:
+
+- Task URL: `http://localhost:<port>/projects/<project-slug>/tasks/<task-slug>` (archived: `/projects/<project-slug>/tasks/archived/<task-slug>`).
+- Routine URL: `http://localhost:<port>/projects/<project-slug>/routines/<routine-slug>` (archived: `/projects/<project-slug>/routines/archived/<routine-slug>`).
+- `<project-slug>` is the project root directory name; `<task-slug>` / `<routine-slug>` is the item directory name (URL-encode if needed).
 - Use `dashboard.port` from `~/.zest-dev/config.toml` if configured (default `4177`).

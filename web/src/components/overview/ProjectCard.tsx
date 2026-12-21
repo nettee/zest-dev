@@ -3,7 +3,7 @@ import { Button } from '@cloudflare/kumo/components/button';
 import { Surface } from '@cloudflare/kumo/components/surface';
 import { ArchiveIcon, CaretDownIcon, FileTextIcon } from '@phosphor-icons/react';
 import { countTaskHitl } from '../../lib/filters';
-import type { ProjectItem, TaskItem } from '../../types/dashboard';
+import { isRoutineItem, type ProjectItem, type WorkItem } from '../../types/dashboard';
 import { ArchiveIconButton } from '../ArchiveButton';
 import { ProgressBar } from '../ProgressBar';
 import { TaskRow } from './TaskRow';
@@ -24,8 +24,8 @@ export function ProjectCard({
   onToggleTaskArchive
 }: {
   project: ProjectItem;
-  activeTasks: TaskItem[];
-  archivedTasks: TaskItem[];
+  activeTasks: WorkItem[];
+  archivedTasks: WorkItem[];
   isCollapsed: boolean;
   isArchivedTasksExpanded: boolean;
   now?: Date;
@@ -34,12 +34,16 @@ export function ProjectCard({
   onToggleArchivedTasks: () => void;
   onOpenAgents: () => void;
   onToggleProjectArchive: () => void;
-  onSelectTask: (task: TaskItem) => void;
-  onToggleTaskArchive: (task: TaskItem) => void;
+  onSelectTask: (task: WorkItem) => void;
+  onToggleTaskArchive: (task: WorkItem) => void;
 }) {
   const isArchivedProject = Boolean(project.archived);
   const canArchive = project.canArchive !== false;
   const stats = project.stats;
+  const activeRoutines = stats.activeRoutines ?? 0;
+  const archivedRoutines = stats.archivedRoutines ?? 0;
+  const archivedTotal = stats.archivedTasks + archivedRoutines;
+  const hasArchivedRoutines = archivedTasks.some(isRoutineItem);
   const pct = stats.averageProgress;
   const projBusy = busyKeys.has(`project:${project.slug}:${isArchivedProject ? 1 : 0}`);
 
@@ -165,11 +169,20 @@ export function ProjectCard({
             className="flex cursor-pointer flex-col gap-2 lg:flex-row lg:items-center lg:gap-4"
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-kumo-subtle tabular-nums">
-              <span>{stats.activeTasks} active</span>
-              {stats.archivedTasks > 0 && <span>{stats.archivedTasks} archived</span>}
-              <span>
-                MS {stats.milestonesDone}/{stats.milestonesTotal}
-              </span>
+              {activeRoutines > 0 ? (
+                <span>
+                  {stats.activeTasks} {stats.activeTasks === 1 ? 'task' : 'tasks'} · {activeRoutines}{' '}
+                  {activeRoutines === 1 ? 'routine' : 'routines'}
+                </span>
+              ) : (
+                <span>{stats.activeTasks} active</span>
+              )}
+              {archivedTotal > 0 && <span>{archivedTotal} archived</span>}
+              {(stats.activeTasks > 0 || stats.milestonesTotal > 0) && (
+                <span>
+                  MS {stats.milestonesDone}/{stats.milestonesTotal}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2 lg:w-32">
@@ -220,19 +233,22 @@ export function ProjectCard({
             </div>
           ) : (
             <>
-              {activeTasks.map(task => (
-                <TaskRow
-                  key={`active:${task.slug}`}
-                  project={project}
-                  task={task}
-                  now={now}
-                  busy={busyKeys.has(
-                    `task:${project.slug}:${isArchivedProject ? 1 : 0}:${task.slug}`
-                  )}
-                  onSelect={() => onSelectTask(task)}
-                  onToggleArchive={() => onToggleTaskArchive(task)}
-                />
-              ))}
+              {activeTasks.map(task => {
+                const itemKind = task.kind ?? 'task';
+                return (
+                  <TaskRow
+                    key={`active:${itemKind}:${task.slug}`}
+                    project={project}
+                    task={task}
+                    now={now}
+                    busy={busyKeys.has(
+                      `${itemKind}:${project.slug}:${isArchivedProject ? 1 : 0}:${task.slug}`
+                    )}
+                    onSelect={() => onSelectTask(task)}
+                    onToggleArchive={() => onToggleTaskArchive(task)}
+                  />
+                );
+              })}
 
               {archivedTasks.length > 0 && (
                 <div className={activeTasks.length > 0 ? 'border-t border-kumo-hairline' : ''}>
@@ -251,7 +267,7 @@ export function ProjectCard({
                       aria-hidden="true"
                     />
                     <ArchiveIcon size={13} aria-hidden="true" />
-                    <span>Archived tasks</span>
+                    <span>{hasArchivedRoutines ? 'Archived items' : 'Archived tasks'}</span>
                     <Badge variant="secondary" className="px-1.5 py-0 text-[11px] tabular-nums">
                       {archivedTasks.length}
                     </Badge>
@@ -259,19 +275,22 @@ export function ProjectCard({
 
                   {isArchivedTasksExpanded && (
                     <div className="border-t border-kumo-hairline">
-                      {archivedTasks.map(task => (
-                        <TaskRow
-                          key={`archived:${task.slug}`}
-                          project={project}
-                          task={task}
-                          now={now}
-                          busy={busyKeys.has(
-                            `task:${project.slug}:${isArchivedProject ? 1 : 0}:${task.slug}`
-                          )}
-                          onSelect={() => onSelectTask(task)}
-                          onToggleArchive={() => onToggleTaskArchive(task)}
-                        />
-                      ))}
+                      {archivedTasks.map(task => {
+                        const itemKind = task.kind ?? 'task';
+                        return (
+                          <TaskRow
+                            key={`archived:${itemKind}:${task.slug}`}
+                            project={project}
+                            task={task}
+                            now={now}
+                            busy={busyKeys.has(
+                              `${itemKind}:${project.slug}:${isArchivedProject ? 1 : 0}:${task.slug}`
+                            )}
+                            onSelect={() => onSelectTask(task)}
+                            onToggleArchive={() => onToggleTaskArchive(task)}
+                          />
+                        );
+                      })}
                     </div>
                   )}
                 </div>
