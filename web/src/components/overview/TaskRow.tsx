@@ -173,6 +173,7 @@ export function TaskRow({
   task,
   busy = false,
   showProject = false,
+  defaultHitlExpanded = false,
   now,
   onSelect,
   onToggleArchive
@@ -181,6 +182,7 @@ export function TaskRow({
   task: WorkItem;
   busy?: boolean;
   showProject?: boolean;
+  defaultHitlExpanded?: boolean;
   now?: Date;
   onSelect: () => void;
   onToggleArchive: () => void;
@@ -198,7 +200,12 @@ export function TaskRow({
   const isPaused = isRoutine && task.status === 'paused';
   const isMuted = task.archived || (showProject && project.archived);
   const formattedDate = formatTaskDate(task.updatedAt, now);
-  const [hitlExpanded, setHitlExpanded] = useState(!isMuted);
+  const [hitlExpanded, setHitlExpanded] = useState(defaultHitlExpanded);
+  const [prevDefaultHitlExpanded, setPrevDefaultHitlExpanded] = useState(defaultHitlExpanded);
+  if (prevDefaultHitlExpanded !== defaultHitlExpanded) {
+    setPrevDefaultHitlExpanded(defaultHitlExpanded);
+    setHitlExpanded(defaultHitlExpanded);
+  }
 
   return (
     <div

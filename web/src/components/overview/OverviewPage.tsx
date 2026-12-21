@@ -509,6 +509,7 @@ export function OverviewPage({
         group={group}
         isCollapsed={isCollapsed}
         archived={isArchivedGroup}
+        defaultHitlExpanded={hitlOnly}
         now={referenceNow}
         busyKeys={busyKeys}
         onToggleCollapse={() => toggleTimeGroupCollapse(collapseKey)}
@@ -552,6 +553,7 @@ export function OverviewPage({
         archivedTasks={archivedTasks}
         isCollapsed={isCollapsed}
         isArchivedTasksExpanded={isArchivedTasksOpen}
+        defaultHitlExpanded={hitlOnly}
         now={referenceNow}
         busyKeys={busyKeys}
         onToggleCollapse={() => toggleProjectCollapse(project)}
