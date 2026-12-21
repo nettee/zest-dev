@@ -17,7 +17,7 @@ import { MarkdownView } from './MarkdownView';
 import { WarningsBanner } from './WarningsBanner';
 
 const TASK_DOC_KEYS: DocumentTabKey[] = ['progress', 'plan', 'req'];
-const ROUTINE_DOC_KEYS: DocumentTabKey[] = ['progress', 'sop', 'req'];
+const ROUTINE_DOC_KEYS: DocumentTabKey[] = ['status', 'sop', 'req'];
 
 export interface ArtifactContext {
   kind: WorkItemKind;
@@ -153,7 +153,7 @@ export function TaskDocumentsCard({
 
   const resolvedTab: DocumentTabKey = availableTabs.includes(activeTab)
     ? activeTab
-    : (availableTabs[0] ?? 'progress');
+    : (availableTabs[0] ?? (kind === 'routine' ? 'status' : 'progress'));
   const badgeCount = hasDocs ? availableTabs.length : artifacts.length;
   const handleArtifactClick = (name: string) => {
     if (onOpenArtifact) {

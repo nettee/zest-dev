@@ -34,7 +34,7 @@ export function extractLocalPath(rawUrl: string): string | undefined {
   }
   if (
     /^(?:\.\.?\/|[^/\s]+\/)/.test(url) ||
-    /^(?:req|plan|sop|progress)\.md(?:[?#].*)?$/i.test(url) ||
+    /^(?:req|plan|sop|progress|status)\.md(?:[?#].*)?$/i.test(url) ||
     /^[^/\s?#]+\.md(?:[?#].*)?$/i.test(url)
   ) {
     return url;
@@ -42,10 +42,10 @@ export function extractLocalPath(rawUrl: string): string | undefined {
   return undefined;
 }
 
-export function resolveTaskDocTab(localPath: string): 'progress' | 'plan' | 'sop' | 'req' | null {
-  const match = localPath.trim().match(/^(?:\.\/)?(req|plan|sop|progress)\.md(?:[?#].*)?$/i);
+export function resolveTaskDocTab(localPath: string): 'progress' | 'status' | 'plan' | 'sop' | 'req' | null {
+  const match = localPath.trim().match(/^(?:\.\/)?(req|plan|sop|progress|status)\.md(?:[?#].*)?$/i);
   if (!match) return null;
-  return match[1].toLowerCase() as 'progress' | 'plan' | 'sop' | 'req';
+  return match[1].toLowerCase() as 'progress' | 'status' | 'plan' | 'sop' | 'req';
 }
 
 export function isPreviewableMarkdownArtifact(localPath: string): boolean {

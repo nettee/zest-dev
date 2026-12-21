@@ -144,6 +144,7 @@ describe('markdown parser', () => {
     expect(resolveTaskDocTab('./req.md')).toBe('req');
     expect(resolveTaskDocTab('./plan.md#details')).toBe('plan');
     expect(resolveTaskDocTab('./sop.md')).toBe('sop');
+    expect(resolveTaskDocTab('./status.md')).toBe('status');
     expect(resolveTaskDocTab('progress.md')).toBe('progress');
     expect(resolveTaskDocTab('./baseline.md')).toBeNull();
     expect(resolveTaskDocTab('../../docs/arch.md')).toBeNull();
@@ -152,6 +153,7 @@ describe('markdown parser', () => {
     expect(isPreviewableMarkdownArtifact('pilot-run-2026-12-21.md')).toBe(true);
     expect(isPreviewableMarkdownArtifact('./runs/2026-12-21.md#top')).toBe(true);
     expect(isPreviewableMarkdownArtifact('sop.md')).toBe(false);
+    expect(isPreviewableMarkdownArtifact('status.md')).toBe(false);
     expect(isPreviewableMarkdownArtifact('../escape.md')).toBe(false);
     expect(isPreviewableMarkdownArtifact('evidence.json')).toBe(false);
   });

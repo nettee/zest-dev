@@ -75,7 +75,9 @@ export function StandaloneTaskPage({
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(true);
   const [archiving, setArchiving] = useState(false);
-  const [activeDocTab, setActiveDocTab] = useState<DocumentTabKey>('progress');
+  const [activeDocTab, setActiveDocTab] = useState<DocumentTabKey>(
+    initialRoute.kind === 'routine' ? 'status' : 'progress'
+  );
 
   const routeRef = useRef<DetailRoute>(route);
   const loadingRef = useRef(false);

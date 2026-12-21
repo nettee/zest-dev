@@ -28,7 +28,7 @@ A project is a lightweight context workspace (usually its own git repo), not a c
     ├── <slug>/         # Recurring / long-running HITL loops
     │   ├── req.md
     │   ├── sop.md
-    │   └── progress.md
+    │   └── status.md
     └── archived/
         └── <slug>/     # Retired routines
 ```
@@ -93,11 +93,11 @@ Every routine under `routines/<slug>/` uses three files with distinct ownership:
 
 - **`req.md`**: Confirmed user intent, scope, trigger sources, triage principles, and guardrails.
 - **`sop.md`**: Living SOP, runbook, tool commands, triage rules, and lessons learned updated as runs reveal edge cases.
-- **`progress.md`**: Ongoing HITL and open-item board. Put bulky per-run ledgers or evidence in sibling Markdown files (e.g., `runs/YYYY-MM-DD.md` or `pilot-run-YYYY-MM-DD.md`) and link to them—sibling `.md` files are clickable directly in the dashboard.
+- **`status.md`**: Ongoing HITL and open-item board. Put bulky per-run ledgers or evidence in sibling Markdown files (e.g., `runs/YYYY-MM-DD.md` or `pilot-run-YYYY-MM-DD.md`) and link to them—sibling `.md` files are clickable directly in the dashboard.
 
 **Do NOT use `progress` (0–100), `milestones` (`🏁 M`), `gates` (`🚦 G`), or `P1`/`P2`/`P3` delivery phases in routines.**
 
-### Routine `progress.md` format
+### Routine `status.md` format
 
 ```yaml
 ---
@@ -123,7 +123,7 @@ human_in_the_loop:
 - `last_run` *(optional)*: ISO timestamp or short label for the most recent execution.
 - `human_in_the_loop` *(optional, omit when empty)*: same mapping as tasks (`decisions` and `actions` lists of Markdown strings, sequential IDs `H1`, `H2`, … without renumbering). For routines, prefer **multi-line YAML block scalars (`- |`)** with a concise headline on the first line followed by structured facts/evidence, options, recommendation, and links—so the user can observe and decide directly on the dashboard.
 
-Organize the routine `progress.md` body by status rather than delivery phases:
+Organize the routine `status.md` body by status rather than delivery phases:
 
 1. One-line header links to `req.md`, `sop.md`, and recent run ledgers.
 2. **Open / active items at the top**: detailed checklist entries with nested indented bullets covering current state, evidence, external links, and next steps. (Completed groups collapse by default in the dashboard.)

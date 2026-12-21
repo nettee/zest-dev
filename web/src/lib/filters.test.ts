@@ -810,7 +810,7 @@ describe('filters', () => {
         archived: false,
         title: 'User Feedback Triage',
         path: '/tmp/alpha/routines/shared-slug',
-        files: { req: true, sop: true, progress: true },
+        files: { req: true, sop: true, status: true },
         status: 'active' as const,
         schedule: 'Daily 09:00 BJT',
         lastRun: '2026-12-21T09:00:00.000Z',

@@ -513,7 +513,7 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
               archived: false,
               title: 'User Feedback Triage',
               path: '/model-router/routines/user-feedback-triage',
-              files: { req: true, sop: true, progress: true },
+              files: { req: true, sop: true, status: true },
               status: 'active',
               schedule: 'Daily 09:00 BJT',
               lastRun: '2026-12-21T08:58:00.000Z',
@@ -530,7 +530,7 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
               updatedAt: '2026-12-21T09:00:00.000Z'
             },
             documents: {
-              progress: [
+              status: [
                 '## Open Items',
                 '- [ ] Follow up OPEND-8045',
                 '  - Detail line for operator',
@@ -572,6 +572,7 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
       // Clicking artifact link inside HITL expands Documents and previews artifact
       await user.click(screen.getByRole('button', { name: 'pilot-run.md' }));
       expect(await screen.findByText('Pilot Ledger')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'status.md' })).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
       expect(fetchMock).toHaveBeenCalledWith(
         expect.stringContaining('/api/artifact?kind=routine&project=model-router&slug=user-feedback-triage'),
@@ -592,7 +593,7 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
           archived: false,
           title: 'Paused Routine',
           path: '/alpha/routines/paused-r',
-          files: { req: true, sop: true, progress: true },
+          files: { req: true, sop: true, status: true },
           status: 'paused',
           schedule: null,
           lastRun: null,

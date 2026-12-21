@@ -156,7 +156,7 @@ export function OverviewPage({
       { keepOpen = false } = {}
     ) => {
       if (!keepOpen) {
-        setActiveDocTab('progress');
+        setActiveDocTab(itemKind === 'routine' ? 'status' : 'progress');
         setDrawerState({
           kind: 'task',
           itemKind,

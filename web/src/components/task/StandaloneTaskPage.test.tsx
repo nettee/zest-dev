@@ -288,7 +288,7 @@ describe('App route dispatch', () => {
       archived: false,
       title: 'Feedback Triage',
       path: '/Users/dev/workspace/alpha/routines/triage',
-      files: { req: true, sop: true, progress: true },
+      files: { req: true, sop: true, status: true },
       status: 'active' as const,
       schedule: 'Daily 09:00 BJT',
       lastRun: '2026-12-21T09:00:00.000Z',
@@ -318,7 +318,7 @@ describe('App route dispatch', () => {
             },
             routine: { ...routine, archived: isArchived },
             documents: {
-              progress: '## Open\n- [ ] Check ticket\n\n## Done\n- [x] Old ticket',
+              status: '## Open\n- [ ] Check ticket\n\n## Done\n- [x] Old ticket',
               sop: '# SOP Runbook',
               req: '# Goal'
             },
@@ -340,7 +340,8 @@ describe('App route dispatch', () => {
     expect(screen.queryByText('Old ticket')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Documents/i }));
-    expect(await screen.findByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'status.md' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Routine actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Archive routine' }));

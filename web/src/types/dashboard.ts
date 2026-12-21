@@ -26,7 +26,7 @@ export type RoutineStatus = 'active' | 'paused';
 export interface RoutineFiles {
   req: boolean;
   sop: boolean;
-  progress: boolean;
+  status: boolean;
 }
 
 export interface TaskItem {
@@ -121,7 +121,8 @@ export interface WorkspaceOverview {
 }
 
 export interface TaskDocuments {
-  progress: string | null;
+  progress?: string | null;
+  status?: string | null;
   plan?: string | null;
   sop?: string | null;
   req: string | null;
@@ -234,7 +235,7 @@ export type TaskSortOption =
   | 'updated-desc'
   | 'name-asc';
 
-export type DocumentTabKey = 'progress' | 'plan' | 'sop' | 'req';
+export type DocumentTabKey = 'progress' | 'status' | 'plan' | 'sop' | 'req';
 
 export type ThemeMode = 'light' | 'dark';
 
