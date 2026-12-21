@@ -38,8 +38,8 @@ A project is a lightweight context workspace (usually its own git repo), not a c
 - **`AGENTS.md`**: Keep brief and stable. Hold only the project goal, key rules/guardrails, repo map (`repos/*` → remote & role), and links to key `docs/`. Do not list tasks, task status, or `tasks/` links (nor routines, routine status, or `routines/` links)—they are volatile and archived independently, so referencing them here drifts. Do not accumulate process logs or long delivery narratives.
 - **`docs/`**: Hold durable **current state** only (architecture, system/environment baselines, runbooks). Update in place when state changes; keep episodic history out.
 - **`repos/`**: Symlinks to existing local clones only; always gitignored.
-- **`tasks/`**: Hold finite, goal-converging work; discover active and archived tasks from `tasks/` directly rather than indexing them in `AGENTS.md`. When a task finishes or closes, move it to `tasks/archived/<slug>/`.
-- **`routines/`**: Hold recurring or ongoing work (e.g., scheduled triage, periodic monitoring) that does not converge to 100%; discover active and archived routines from `routines/` directly. When a routine is permanently retired, move it to `routines/archived/<slug>/`.
+- **`tasks/`**: Hold finite, goal-converging work; discover active and archived tasks from `tasks/` directly rather than indexing them in `AGENTS.md`. When a task finishes or closes, run `zest-dev archive` (and `zest-dev unarchive` to restore) to move it to `tasks/archived/<slug>/` while automatically updating relative Markdown links.
+- **`routines/`**: Hold recurring or ongoing work (e.g., scheduled triage, periodic monitoring) that does not converge to 100%; discover active and archived routines from `routines/` directly. When a routine is permanently retired, run `zest-dev archive` (and `zest-dev unarchive` to restore) to move it to `routines/archived/<slug>/` while automatically updating relative Markdown links.
 
 ## Task structure
 

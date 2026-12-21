@@ -202,6 +202,8 @@ export interface ArchiveResponse {
   from: string;
   to: string;
   dryRun: boolean;
+  updatedFiles?: string[];
+  updatedLinks?: number;
 }
 
 export interface TaskRoute {

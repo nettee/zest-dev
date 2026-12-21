@@ -286,8 +286,14 @@ export function OverviewPage({
               } as const);
 
       try {
-        await postArchiveAction(action, payload);
+        const result = await postArchiveAction(action, payload);
         await loadWorkspace();
+        const linkCount = result.updatedLinks ?? 0;
+        const fileCount = result.updatedFiles?.length ?? 0;
+        const linkDescription =
+          linkCount > 0
+            ? `Updated ${linkCount} relative ${linkCount === 1 ? 'link' : 'links'} in ${fileCount} ${fileCount === 1 ? 'file' : 'files'}`
+            : undefined;
 
         const currentDrawer = drawerRef.current;
         if (currentDrawer.kind === 'task') {
@@ -328,6 +334,7 @@ export function OverviewPage({
         if (action === 'archive') {
           const toastId = toasts.add({
             title: `Archived ${type} "${label}"`,
+            ...(linkDescription ? { description: linkDescription } : {}),
             variant: 'default',
             timeout: 6500,
             actions: [
@@ -352,6 +359,7 @@ export function OverviewPage({
         } else {
           toasts.add({
             title: `Restored ${type} "${label}"`,
+            ...(linkDescription ? { description: linkDescription } : {}),
             variant: 'success',
             timeout: 4500
           });

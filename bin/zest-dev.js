@@ -298,7 +298,10 @@ for (const action of ['archive', 'unarchive']) {
           return;
         }
         const verb = result.dryRun ? `[dry-run] Would ${action}` : (archiving ? 'Archived' : 'Unarchived');
-        console.log(`${verb} ${result.type} ${result.slug}: ${result.from} -> ${result.to}`);
+        const linkSummary = result.updatedLinks > 0
+          ? ` (${result.dryRun ? 'would update' : 'updated'} ${result.updatedLinks} relative ${result.updatedLinks === 1 ? 'link' : 'links'} in ${result.updatedFiles.length} ${result.updatedFiles.length === 1 ? 'file' : 'files'})`
+          : '';
+        console.log(`${verb} ${result.type} ${result.slug}: ${result.from} -> ${result.to}${linkSummary}`);
       } catch (error) {
         console.error('Error:', error.message);
         process.exitCode = 1;
