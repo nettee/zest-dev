@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { OverviewPage } from './components/overview/OverviewPage';
 import { StandaloneTaskPage } from './components/task/StandaloneTaskPage';
 import { useTheme } from './hooks/useTheme';
-import { isOverviewRoute, parseTaskRoute } from './lib/routes';
+import { isOverviewRoute, parseDetailRoute } from './lib/routes';
 
 function AppRoutes() {
   const { isDark, toggleTheme } = useTheme();
@@ -25,13 +25,13 @@ function AppRoutes() {
     setPathname(nextPath);
   }, []);
 
-  const taskRoute = useMemo(() => parseTaskRoute(pathname), [pathname]);
+  const detailRoute = useMemo(() => parseDetailRoute(pathname), [pathname]);
 
-  if (taskRoute) {
+  if (detailRoute) {
     return (
       <StandaloneTaskPage
-        key={`${taskRoute.projectArchived ? '1' : '0'}:${taskRoute.project}:${taskRoute.archived ? '1' : '0'}:${taskRoute.task}`}
-        initialRoute={taskRoute}
+        key={`${detailRoute.kind}:${detailRoute.projectArchived ? '1' : '0'}:${detailRoute.project}:${detailRoute.archived ? '1' : '0'}:${detailRoute.slug}`}
+        initialRoute={detailRoute}
         isDark={isDark}
         onToggleTheme={toggleTheme}
         onNavigate={navigate}

@@ -8,6 +8,7 @@ import { MarkdownView } from './MarkdownView';
 import { MilestoneList } from './MilestoneList';
 import { ProgressBar } from './ProgressBar';
 import { ProgressMilestonesCard } from './ProgressMilestonesCard';
+import { RoutineSummaryCard } from './RoutineSummaryCard';
 import { TaskDetailContent } from './TaskDetailContent';
 import { TaskDocumentsCard } from './TaskDocumentsCard';
 import { ThemeToggle } from './ThemeToggle';
@@ -474,12 +475,137 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
     );
 
     expect(screen.queryByRole('tab', { name: 'plan.md' })).not.toBeInTheDocument();
-    const localRef = screen.getByText('notes.md');
-    expect(localRef).toHaveClass('zest-local-ref');
-    expect(localRef).toHaveAttribute('title', './notes.md');
+    const localRef = screen.getByRole('button', { name: 'notes.md' });
+    expect(localRef).toHaveClass('zest-doc-link');
+    expect(localRef).toHaveAttribute('title', 'notes.md');
 
     await user.click(screen.getByRole('button', { name: 'plan.md' }));
     expect(onDocTabChange).toHaveBeenCalledWith('plan');
     expect(await screen.findByRole('tab', { name: 'plan.md' })).toBeInTheDocument();
+  });
+
+  it('renders RoutineSummaryCard, stacked multi-line HITL, collapsed completed checklist groups, sop.md, and artifact preview', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ path: 'pilot-run.md', content: '# Pilot Ledger\n\nAll 26 checked.' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const { container } = render(
+        <TaskDetailContent
+          detail={{
+            kind: 'routine',
+            project: {
+              slug: 'model-router',
+              archived: false,
+              name: 'Model Router',
+              path: '/model-router',
+              repos: []
+            },
+            item: {
+              kind: 'routine',
+              slug: 'user-feedback-triage',
+              projectSlug: 'model-router',
+              archived: false,
+              title: 'User Feedback Triage',
+              path: '/model-router/routines/user-feedback-triage',
+              files: { req: true, sop: true, progress: true },
+              status: 'active',
+              schedule: 'Daily 09:00 BJT',
+              lastRun: '2026-12-21T08:58:00.000Z',
+              progress: null,
+              milestones: [],
+              humanInTheLoop: {
+                decisions: [
+                  '**H2** OPEND-8045\n- **Evidence**: Trace 66a2\n- See [pilot-run.md](pilot-run.md)'
+                ],
+                actions: ['**H6** Merge PR #2356']
+              },
+              checklist: { done: 1, total: 2 },
+              warnings: [],
+              updatedAt: '2026-12-21T09:00:00.000Z'
+            },
+            documents: {
+              progress: [
+                '## Open Items',
+                '- [ ] Follow up OPEND-8045',
+                '  - Detail line for operator',
+                '  Continued description stays attached',
+                '- [ ] 🏁 Ignore milestone styling in routine',
+                '',
+                '## Recently Resolved',
+                '- [x] OPEND-8091 closed'
+              ].join('\n'),
+              sop: '# SOP Runbook\n\nCheck Loki first.',
+              req: '# Routine Goal'
+            },
+            artifacts: [{ name: 'pilot-run.md', type: 'file' }]
+          }}
+          activeDocTab="progress"
+          onDocTabChange={vi.fn()}
+        />
+      );
+
+      const widgets = Array.from(container.querySelectorAll('[data-widget]')).map(el =>
+        el.getAttribute('data-widget')
+      );
+      expect(widgets).toEqual([
+        'routine-summary',
+        'human-in-the-loop',
+        'checklist',
+        'documents'
+      ]);
+      expect(screen.getByText('Daily 09:00 BJT')).toBeInTheDocument();
+      expect(screen.getByText('Evidence')).toBeInTheDocument();
+      expect(screen.getByText('Follow up OPEND-8045')).toBeInTheDocument();
+      expect(screen.getByText('Continued description stays attached')).toBeInTheDocument();
+      // Completed group collapsed by default in routine view
+      expect(screen.queryByText('OPEND-8091 closed')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /Recently Resolved/i }));
+      expect(await screen.findByText('OPEND-8091 closed')).toBeInTheDocument();
+
+      // Clicking artifact link inside HITL expands Documents and previews artifact
+      await user.click(screen.getByRole('button', { name: 'pilot-run.md' }));
+      expect(await screen.findByText('Pilot Ledger')).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/artifact?kind=routine&project=model-router&slug=user-feedback-triage'),
+        { cache: 'no-store' }
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('renders RoutineSummaryCard paused state cleanly', () => {
+    render(
+      <RoutineSummaryCard
+        routine={{
+          kind: 'routine',
+          slug: 'paused-r',
+          projectSlug: 'alpha',
+          archived: false,
+          title: 'Paused Routine',
+          path: '/alpha/routines/paused-r',
+          files: { req: true, sop: true, progress: true },
+          status: 'paused',
+          schedule: null,
+          lastRun: null,
+          progress: null,
+          milestones: [],
+          humanInTheLoop: { decisions: [], actions: [] },
+          checklist: { done: 0, total: 0 },
+          warnings: [],
+          updatedAt: null
+        }}
+      />
+    );
+    expect(screen.getByText('Paused')).toBeInTheDocument();
+    expect(screen.getByText('Routine')).toBeInTheDocument();
   });
 });

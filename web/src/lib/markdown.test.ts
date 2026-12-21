@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   extractLocalPath,
+  isPreviewableMarkdownArtifact,
   parseInline,
   parseMarkdown,
   resolveTaskDocTab,
-  sanitizeUrl
+  sanitizeUrl,
+  splitHitlEntry
 } from './markdown';
 
 describe('markdown parser', () => {
@@ -141,8 +143,33 @@ describe('markdown parser', () => {
 
     expect(resolveTaskDocTab('./req.md')).toBe('req');
     expect(resolveTaskDocTab('./plan.md#details')).toBe('plan');
+    expect(resolveTaskDocTab('./sop.md')).toBe('sop');
     expect(resolveTaskDocTab('progress.md')).toBe('progress');
     expect(resolveTaskDocTab('./baseline.md')).toBeNull();
     expect(resolveTaskDocTab('../../docs/arch.md')).toBeNull();
+
+    expect(extractLocalPath('pilot-run-2026-12-21.md')).toBe('pilot-run-2026-12-21.md');
+    expect(isPreviewableMarkdownArtifact('pilot-run-2026-12-21.md')).toBe(true);
+    expect(isPreviewableMarkdownArtifact('./runs/2026-12-21.md#top')).toBe(true);
+    expect(isPreviewableMarkdownArtifact('sop.md')).toBe(false);
+    expect(isPreviewableMarkdownArtifact('../escape.md')).toBe(false);
+    expect(isPreviewableMarkdownArtifact('evidence.json')).toBe(false);
+  });
+
+  it('splits single-line and multi-line HITL entries', () => {
+    expect(splitHitlEntry('**H1** Merge PR #1')).toEqual({
+      headline: '**H1** Merge PR #1',
+      detail: null
+    });
+    expect(
+      splitHitlEntry('**H2** OPEND-8045\n- Evidence: trace 66a2\n- Recommendation: file ticket')
+    ).toEqual({
+      headline: '**H2** OPEND-8045',
+      detail: '- Evidence: trace 66a2\n- Recommendation: file ticket'
+    });
+    expect(splitHitlEntry('**H3** Headline\n\nParagraph detail.')).toEqual({
+      headline: '**H3** Headline',
+      detail: 'Paragraph detail.'
+    });
   });
 });

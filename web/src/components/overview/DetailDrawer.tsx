@@ -3,13 +3,14 @@ import { Button } from '@cloudflare/kumo/components/button';
 import { InlineCopyText } from '@cloudflare/kumo/components/inline-copy-text';
 import { Loader } from '@cloudflare/kumo/components/loader';
 import { Dialog } from '@cloudflare/kumo/primitives/dialog';
-import { ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon, ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react';
 import { formatDateTime, shortenPath } from '../../lib/format';
-import { buildTaskUrl } from '../../lib/routes';
+import { buildItemUrl } from '../../lib/routes';
 import type {
   DocumentTabKey,
   ProjectDetailResponse,
-  TaskDetailResponse
+  WorkItemDetail,
+  WorkItemKind
 } from '../../types/dashboard';
 import { ArchiveActionMenu } from '../ArchiveButton';
 import { MarkdownView } from '../MarkdownView';
@@ -20,13 +21,14 @@ export type DrawerState =
   | { kind: 'closed' }
   | {
       kind: 'task';
+      itemKind: WorkItemKind;
       projectSlug: string;
       taskSlug: string;
       archived: boolean;
       projectArchived: boolean;
       loading: boolean;
       error: string | null;
-      detail: TaskDetailResponse | null;
+      detail: WorkItemDetail | null;
     }
   | {
       kind: 'project';
@@ -65,19 +67,22 @@ export function DetailDrawer({
 
   if (state.kind === 'task') {
     const projectName = state.detail?.project.name ?? state.projectSlug;
-    const task = state.detail?.task;
-    isArchived = task ? Boolean(task.archived) : state.archived;
+    const item = state.detail?.item;
+    const itemKind = state.itemKind;
+    isArchived = item ? Boolean(item.archived) : state.archived;
     const isProjArchived = state.detail ? Boolean(state.detail.project.archived) : state.projectArchived;
-    kicker = `${isProjArchived ? `archived/${projectName}` : projectName} / ${
+    const seg = itemKind === 'routine' ? 'routines' : 'tasks';
+    kicker = `${isProjArchived ? `archived/${projectName}` : projectName} / ${seg} / ${
       isArchived ? 'archived/' : ''
     }${state.taskSlug}`;
-    title = task?.title ?? state.taskSlug;
+    title = item?.title ?? state.taskSlug;
     canShowArchive = Boolean(state.detail);
-    fullPath = task?.path ?? '';
-    updatedAt = task?.updatedAt ?? null;
-    standaloneHref = buildTaskUrl(
+    fullPath = item?.path ?? '';
+    updatedAt = item?.updatedAt ?? null;
+    standaloneHref = buildItemUrl(
+      itemKind,
       state.detail?.project.slug ?? state.projectSlug,
-      task?.slug ?? state.taskSlug,
+      item?.slug ?? state.taskSlug,
       isArchived,
       isProjArchived
     );
@@ -115,6 +120,12 @@ export function DetailDrawer({
                 }
               >
                 {state.kind !== 'closed' && (state.loading ? <span>Loading…</span> : null)}
+                {state.kind === 'task' && state.itemKind === 'routine' && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-violet-300/80 bg-violet-50 px-1.5 py-0 text-[10.5px] font-semibold text-violet-800 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-200">
+                    <ArrowsClockwiseIcon size={10} weight="bold" aria-hidden="true" />
+                    Routine
+                  </span>
+                )}
                 {!isOpen ? null : isArchived && (
                   <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
                     Archived
@@ -150,10 +161,10 @@ export function DetailDrawer({
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
-              {canShowArchive && (
+              {canShowArchive && state.kind !== 'closed' && (
                 <ArchiveActionMenu
                   archived={isArchived}
-                  entityType={state.kind === 'project' ? 'project' : 'task'}
+                  entityType={state.kind === 'project' ? 'project' : state.itemKind}
                   busy={archiveBusy}
                   variant="ghost"
                   size="sm"

@@ -32,16 +32,51 @@ export function extractLocalPath(rawUrl: string): string | undefined {
   if (!url || url.startsWith('#') || url.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(url)) {
     return undefined;
   }
-  if (/^(?:\.\.?\/|[^/\s]+\/)/.test(url) || /^(?:req|plan|progress)\.md(?:[?#].*)?$/i.test(url)) {
+  if (
+    /^(?:\.\.?\/|[^/\s]+\/)/.test(url) ||
+    /^(?:req|plan|sop|progress)\.md(?:[?#].*)?$/i.test(url) ||
+    /^[^/\s?#]+\.md(?:[?#].*)?$/i.test(url)
+  ) {
     return url;
   }
   return undefined;
 }
 
-export function resolveTaskDocTab(localPath: string): 'progress' | 'plan' | 'req' | null {
-  const match = localPath.trim().match(/^(?:\.\/)?(req|plan|progress)\.md(?:[?#].*)?$/i);
+export function resolveTaskDocTab(localPath: string): 'progress' | 'plan' | 'sop' | 'req' | null {
+  const match = localPath.trim().match(/^(?:\.\/)?(req|plan|sop|progress)\.md(?:[?#].*)?$/i);
   if (!match) return null;
-  return match[1].toLowerCase() as 'progress' | 'plan' | 'req';
+  return match[1].toLowerCase() as 'progress' | 'plan' | 'sop' | 'req';
+}
+
+export function isPreviewableMarkdownArtifact(localPath: string): boolean {
+  const cleaned = localPath.trim().replace(/[?#].*$/, '').replace(/^\.\//, '');
+  if (!cleaned || cleaned.includes('\\') || cleaned.startsWith('/')) return false;
+  const segments = cleaned.split('/');
+  if (segments.some(seg => !seg || seg === '.' || seg === '..' || seg.startsWith('.'))) {
+    return false;
+  }
+  if (!/\.md$/i.test(cleaned)) return false;
+  return resolveTaskDocTab(cleaned) === null;
+}
+
+export function splitHitlEntry(markdown: string): { headline: string; detail: string | null } {
+  const normalized = markdown.replace(/\r\n/g, '\n').trim();
+  if (!normalized.includes('\n')) {
+    return { headline: normalized, detail: null };
+  }
+  const blankIndex = normalized.indexOf('\n\n');
+  const firstNewline = normalized.indexOf('\n');
+  if (blankIndex !== -1 && blankIndex === firstNewline) {
+    const headline = normalized.slice(0, blankIndex).trim();
+    const detail = normalized.slice(blankIndex + 2).trim();
+    return detail ? { headline, detail } : { headline: normalized, detail: null };
+  }
+  const headline = normalized.slice(0, firstNewline).trim();
+  const detail = normalized.slice(firstNewline + 1).trim();
+  if (!detail) {
+    return { headline: normalized, detail: null };
+  }
+  return { headline, detail };
 }
 
 function findClosingDelimiter(

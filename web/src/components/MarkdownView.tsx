@@ -1,6 +1,7 @@
 import { CheckIcon } from '@phosphor-icons/react';
 import { Fragment, useMemo, type ReactNode } from 'react';
 import {
+  isPreviewableMarkdownArtifact,
   parseInline,
   parseMarkdown,
   resolveTaskDocTab,
@@ -12,7 +13,8 @@ import type { DocumentTabKey } from '../types/dashboard';
 function renderInline(
   nodes: InlineNode[],
   keyPrefix: string,
-  onOpenDocTab?: (tab: DocumentTabKey) => void
+  onOpenDocTab?: (tab: DocumentTabKey) => void,
+  onOpenArtifact?: (relativePath: string) => void
 ): ReactNode[] {
   return nodes.map((node, index) => {
     const key = `${keyPrefix}-${index}`;
@@ -22,11 +24,23 @@ function renderInline(
       case 'code':
         return <code key={key}>{node.text}</code>;
       case 'strong':
-        return <strong key={key}>{renderInline(node.children, key, onOpenDocTab)}</strong>;
+        return (
+          <strong key={key}>
+            {renderInline(node.children, key, onOpenDocTab, onOpenArtifact)}
+          </strong>
+        );
       case 'em':
-        return <em key={key}>{renderInline(node.children, key, onOpenDocTab)}</em>;
+        return (
+          <em key={key}>
+            {renderInline(node.children, key, onOpenDocTab, onOpenArtifact)}
+          </em>
+        );
       case 'del':
-        return <del key={key}>{renderInline(node.children, key, onOpenDocTab)}</del>;
+        return (
+          <del key={key}>
+            {renderInline(node.children, key, onOpenDocTab, onOpenArtifact)}
+          </del>
+        );
       case 'link': {
         if (node.localPath) {
           const docTab = resolveTaskDocTab(node.localPath);
@@ -39,13 +53,27 @@ function renderInline(
                 title={node.localPath}
                 className="zest-doc-link"
               >
-                {renderInline(node.label, key, onOpenDocTab)}
+                {renderInline(node.label, key, onOpenDocTab, onOpenArtifact)}
+              </button>
+            );
+          }
+          if (onOpenArtifact && isPreviewableMarkdownArtifact(node.localPath)) {
+            const cleanPath = node.localPath.trim().replace(/[?#].*$/, '').replace(/^\.\//, '');
+            return (
+              <button
+                type="button"
+                key={key}
+                onClick={() => onOpenArtifact(cleanPath)}
+                title={cleanPath}
+                className="zest-doc-link"
+              >
+                {renderInline(node.label, key, onOpenDocTab, onOpenArtifact)}
               </button>
             );
           }
           return (
             <span key={key} title={node.localPath} className="zest-local-ref">
-              {renderInline(node.label, key, onOpenDocTab)}
+              {renderInline(node.label, key, onOpenDocTab, onOpenArtifact)}
             </span>
           );
         }
@@ -55,7 +83,7 @@ function renderInline(
             href={node.href}
             {...(node.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
           >
-            {renderInline(node.label, key, onOpenDocTab)}
+            {renderInline(node.label, key, onOpenDocTab, onOpenArtifact)}
           </a>
         );
       }
@@ -66,12 +94,13 @@ function renderInline(
 function renderBlock(
   block: MarkdownBlock,
   index: number,
-  onOpenDocTab?: (tab: DocumentTabKey) => void
+  onOpenDocTab?: (tab: DocumentTabKey) => void,
+  onOpenArtifact?: (relativePath: string) => void
 ): ReactNode {
   const key = `md-${index}`;
   switch (block.type) {
     case 'heading': {
-      const content = renderInline(block.children, key, onOpenDocTab);
+      const content = renderInline(block.children, key, onOpenDocTab, onOpenArtifact);
       if (block.level === 1) return <h1 key={key}>{content}</h1>;
       if (block.level === 2) return <h2 key={key}>{content}</h2>;
       if (block.level === 3) return <h3 key={key}>{content}</h3>;
@@ -83,7 +112,7 @@ function renderBlock(
           {block.lines.map((line, li) => (
             <Fragment key={`${key}-l-${li}`}>
               {li > 0 && <br />}
-              {renderInline(line, `${key}-l-${li}`, onOpenDocTab)}
+              {renderInline(line, `${key}-l-${li}`, onOpenDocTab, onOpenArtifact)}
             </Fragment>
           ))}
         </p>
@@ -100,7 +129,7 @@ function renderBlock(
           {block.lines.map((line, li) => (
             <Fragment key={`${key}-q-${li}`}>
               {li > 0 && <br />}
-              {renderInline(line, `${key}-q-${li}`, onOpenDocTab)}
+              {renderInline(line, `${key}-q-${li}`, onOpenDocTab, onOpenArtifact)}
             </Fragment>
           ))}
         </blockquote>
@@ -114,7 +143,7 @@ function renderBlock(
             if (item.checked === undefined) {
               return (
                 <li key={`${key}-i-${ii}`}>
-                  {renderInline(item.children, `${key}-i-${ii}`, onOpenDocTab)}
+                  {renderInline(item.children, `${key}-i-${ii}`, onOpenDocTab, onOpenArtifact)}
                 </li>
               );
             }
@@ -130,7 +159,9 @@ function renderBlock(
                 >
                   {item.checked && <CheckIcon size={10} weight="bold" />}
                 </span>
-                <span>{renderInline(item.children, `${key}-i-${ii}`, onOpenDocTab)}</span>
+                <span>
+                  {renderInline(item.children, `${key}-i-${ii}`, onOpenDocTab, onOpenArtifact)}
+                </span>
               </li>
             );
           })}
@@ -140,7 +171,9 @@ function renderBlock(
       return (
         <ol key={key}>
           {block.items.map((item, ii) => (
-            <li key={`${key}-o-${ii}`}>{renderInline(item, `${key}-o-${ii}`, onOpenDocTab)}</li>
+            <li key={`${key}-o-${ii}`}>
+              {renderInline(item, `${key}-o-${ii}`, onOpenDocTab, onOpenArtifact)}
+            </li>
           ))}
         </ol>
       );
@@ -152,7 +185,7 @@ function renderBlock(
               <tr>
                 {block.headers.map((header, hi) => (
                   <th key={`${key}-h-${hi}`}>
-                    {renderInline(header, `${key}-h-${hi}`, onOpenDocTab)}
+                    {renderInline(header, `${key}-h-${hi}`, onOpenDocTab, onOpenArtifact)}
                   </th>
                 ))}
               </tr>
@@ -162,7 +195,7 @@ function renderBlock(
                 <tr key={`${key}-r-${ri}`}>
                   {row.map((cell, ci) => (
                     <td key={`${key}-r-${ri}-c-${ci}`}>
-                      {renderInline(cell, `${key}-r-${ri}-c-${ci}`, onOpenDocTab)}
+                      {renderInline(cell, `${key}-r-${ri}-c-${ci}`, onOpenDocTab, onOpenArtifact)}
                     </td>
                   ))}
                 </tr>
@@ -177,24 +210,28 @@ function renderBlock(
 export function InlineMarkdown({
   text,
   className,
-  onOpenDocTab
+  onOpenDocTab,
+  onOpenArtifact
 }: {
   text: string;
   className?: string;
   onOpenDocTab?: (tab: DocumentTabKey) => void;
+  onOpenArtifact?: (relativePath: string) => void;
 }) {
   const nodes = useMemo(() => parseInline(text), [text]);
-  return <span className={className}>{renderInline(nodes, 'inline', onOpenDocTab)}</span>;
+  return <span className={className}>{renderInline(nodes, 'inline', onOpenDocTab, onOpenArtifact)}</span>;
 }
 
 export function MarkdownView({
   content,
   compact = false,
-  onOpenDocTab
+  onOpenDocTab,
+  onOpenArtifact
 }: {
   content: string | null | undefined;
   compact?: boolean;
   onOpenDocTab?: (tab: DocumentTabKey) => void;
+  onOpenArtifact?: (relativePath: string) => void;
 }) {
   const blocks = useMemo(() => parseMarkdown(content ?? ''), [content]);
 
@@ -204,7 +241,7 @@ export function MarkdownView({
 
   return (
     <div className={compact ? 'zest-markdown zest-markdown-compact' : 'zest-markdown'}>
-      {blocks.map((block, index) => renderBlock(block, index, onOpenDocTab))}
+      {blocks.map((block, index) => renderBlock(block, index, onOpenDocTab, onOpenArtifact))}
     </div>
   );
 }

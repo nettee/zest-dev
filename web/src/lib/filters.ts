@@ -1,15 +1,20 @@
-import type {
-  ArchiveScopeFilter,
-  ProjectItem,
-  TaskItem,
-  TaskSortOption,
-  TaskStatusFilter,
-  TimeGroupKey
+import {
+  isRoutineItem,
+  type ArchiveScopeFilter,
+  type ProjectItem,
+  type TaskSortOption,
+  type TaskStatusFilter,
+  type TimeGroupKey,
+  type WorkItem
 } from '../types/dashboard';
 import { formatShortMonthDay } from './format';
 import { projectKey } from './routes';
 
 export const ALL_PROJECTS_VALUE = '__all__';
+
+export function getProjectItems(project: ProjectItem): WorkItem[] {
+  return [...(project.routines ?? []), ...project.tasks];
+}
 
 export interface ProjectFilterState {
   search: string;
@@ -23,8 +28,8 @@ export interface ProjectFilterState {
 export interface FilteredProjectBlock {
   key: string;
   project: ProjectItem;
-  activeTasks: TaskItem[];
-  archivedTasks: TaskItem[];
+  activeTasks: WorkItem[];
+  archivedTasks: WorkItem[];
   forceExpandCard: boolean;
   forceExpandArchivedTasks: boolean;
 }
@@ -36,16 +41,30 @@ export interface FilteredProjectsResult {
   hasAnyMatch: boolean;
 }
 
-export function matchesStatus(task: TaskItem, status: TaskStatusFilter): boolean {
+export function matchesStatus(item: WorkItem, status: TaskStatusFilter): boolean {
+  if (isRoutineItem(item)) {
+    switch (status) {
+      case 'completed':
+        return false;
+      case 'in-progress':
+        return item.status !== 'paused';
+      case 'not-started':
+        return item.status === 'paused';
+      case 'warning':
+        return Array.isArray(item.warnings) && item.warnings.length > 0;
+      default:
+        return true;
+    }
+  }
   switch (status) {
     case 'completed':
-      return task.progress !== null && task.progress >= 100;
+      return item.progress !== null && item.progress >= 100;
     case 'in-progress':
-      return task.progress !== null && task.progress > 0 && task.progress < 100;
+      return item.progress !== null && item.progress > 0 && item.progress < 100;
     case 'not-started':
-      return task.progress === null || task.progress === 0;
+      return item.progress === null || item.progress === 0;
     case 'warning':
-      return Array.isArray(task.warnings) && task.warnings.length > 0;
+      return Array.isArray(item.warnings) && item.warnings.length > 0;
     default:
       return true;
   }
@@ -53,7 +72,7 @@ export function matchesStatus(task: TaskItem, status: TaskStatusFilter): boolean
 
 export function matchesSearch(
   project: ProjectItem,
-  task: TaskItem | null,
+  item: WorkItem | null,
   normalizedQuery: string
 ): boolean {
   if (!normalizedQuery) return true;
@@ -61,13 +80,16 @@ export function matchesSearch(
     project.slug,
     project.name,
     ...(project.repos || []),
-    ...(task
+    ...(item
       ? [
-          task.slug,
-          task.title,
-          ...(task.milestones || []).map(m => m.name),
-          ...(task.humanInTheLoop?.decisions || []),
-          ...(task.humanInTheLoop?.actions || [])
+          item.kind ?? 'task',
+          item.slug,
+          item.title,
+          ...(isRoutineItem(item)
+            ? [item.status, item.schedule ?? '']
+            : (item.milestones || []).map(m => m.name)),
+          ...(item.humanInTheLoop?.decisions || []),
+          ...(item.humanInTheLoop?.actions || [])
         ]
       : [])
   ]
@@ -76,9 +98,9 @@ export function matchesSearch(
   return haystack.includes(normalizedQuery);
 }
 
-function taskBucket(task: TaskItem): number {
-  if (task.archived) return 2;
-  if (task.progress !== null && task.progress >= 100) return 1;
+function taskBucket(item: WorkItem): number {
+  if (item.archived) return 2;
+  if (!isRoutineItem(item) && item.progress !== null && item.progress >= 100) return 1;
   return 0;
 }
 
@@ -87,7 +109,7 @@ function timeMs(iso: string | null): number {
   return Date.parse(iso) || 0;
 }
 
-export function sortTasks(tasks: TaskItem[], sort: TaskSortOption): TaskItem[] {
+export function sortTasks(tasks: WorkItem[], sort: TaskSortOption): WorkItem[] {
   const copy = tasks.slice();
   if (sort === 'progress-desc') {
     copy.sort((a, b) => (b.progress ?? -1) - (a.progress ?? -1));
@@ -124,7 +146,7 @@ export function filterProjects(
       : '';
   const includeArchivedForHitl =
     filters.archive === 'archived' || selectedProject.startsWith('archived:');
-  const matchesHitl = (t: TaskItem) => !hasHitlFilter || hasTaskHitl(t);
+  const matchesHitl = (t: WorkItem) => !hasHitlFilter || hasTaskHitl(t);
 
   const activeBlocks: FilteredProjectBlock[] = [];
   const archivedBlocks: FilteredProjectBlock[] = [];
@@ -132,13 +154,14 @@ export function filterProjects(
   for (const project of projects) {
     const key = projectKey(project);
     if (selectedProject && key !== selectedProject) continue;
+    const allItems = getProjectItems(project);
 
     if (!project.archived) {
       const activeTasks =
         filters.archive === 'archived'
           ? []
           : sortTasks(
-              project.tasks.filter(
+              allItems.filter(
                 t =>
                   !t.archived &&
                   matchesStatus(t, filters.status) &&
@@ -151,7 +174,7 @@ export function filterProjects(
         filters.archive === 'active' || (hasHitlFilter && !includeArchivedForHitl)
           ? []
           : sortTasks(
-              project.tasks.filter(
+              allItems.filter(
                 t =>
                   t.archived &&
                   matchesStatus(t, filters.status) &&
@@ -183,7 +206,7 @@ export function filterProjects(
       if (filters.archive === 'active' || (hasHitlFilter && !includeArchivedForHitl)) continue;
 
       const activeTasks = sortTasks(
-        project.tasks.filter(
+        allItems.filter(
           t =>
             !t.archived &&
             matchesStatus(t, filters.status) &&
@@ -193,7 +216,7 @@ export function filterProjects(
         filters.sort
       );
       const archivedTasks = sortTasks(
-        project.tasks.filter(
+        allItems.filter(
           t =>
             t.archived &&
             matchesStatus(t, filters.status) &&
@@ -243,7 +266,7 @@ export function filterProjects(
 export interface FlatTaskEntry {
   key: string;
   project: ProjectItem;
-  task: TaskItem;
+  task: WorkItem;
   effectivelyArchived: boolean;
 }
 
@@ -315,7 +338,9 @@ export function classifyTimeGroup(
 
 function flatEntryBucket(entry: FlatTaskEntry): number {
   if (entry.effectivelyArchived) return 2;
-  if (entry.task.progress !== null && entry.task.progress >= 100) return 1;
+  if (!isRoutineItem(entry.task) && entry.task.progress !== null && entry.task.progress >= 100) {
+    return 1;
+  }
   return 0;
 }
 
@@ -368,6 +393,14 @@ function computeTimeGroupStats(entries: FlatTaskEntry[]): TimeGroupStats {
 
   for (const entry of entries) {
     projects.add(projectKey(entry.project));
+    if (isRoutineItem(entry.task)) {
+      if (entry.task.status !== 'paused') {
+        inProgress += 1;
+      } else {
+        notStarted += 1;
+      }
+      continue;
+    }
     const progress = entry.task.progress;
     if (progress !== null && progress >= 100) {
       completed += 1;
@@ -457,7 +490,7 @@ export function filterTasksTimeline(
     const pKey = projectKey(project);
     if (selectedProject && pKey !== selectedProject) continue;
 
-    for (const task of project.tasks) {
+    for (const task of getProjectItems(project)) {
       if (!matchesStatus(task, filters.status)) continue;
       if (hasHitlFilter && !hasTaskHitl(task)) continue;
       if (!matchesSearch(project, task, query)) continue;
@@ -466,7 +499,7 @@ export function filterTasksTimeline(
       if (hasHitlFilter && !includeArchivedForHitl && effectivelyArchived) continue;
 
       const entry: FlatTaskEntry = {
-        key: `${pKey}:${task.archived ? 'archived' : 'active'}:${task.slug}`,
+        key: `${pKey}:${task.kind ?? 'task'}:${task.archived ? 'archived' : 'active'}:${task.slug}`,
         project,
         task,
         effectivelyArchived
@@ -517,12 +550,13 @@ export function filterTasksTimeline(
 
 export interface HitlFilterSummary {
   taskCount: number;
+  routineCount?: number;
   decisionCount: number;
   actionCount: number;
   totalCount: number;
 }
 
-export function countTaskHitl(task: TaskItem): {
+export function countTaskHitl(task: WorkItem): {
   decisions: number;
   actions: number;
   total: number;
@@ -532,7 +566,7 @@ export function countTaskHitl(task: TaskItem): {
   return { decisions, actions, total: decisions + actions };
 }
 
-export function hasTaskHitl(task: TaskItem): boolean {
+export function hasTaskHitl(task: WorkItem): boolean {
   return countTaskHitl(task).total > 0;
 }
 
@@ -549,6 +583,7 @@ export function summarizeHitlTasks(
   const query = filters.search.trim().toLowerCase();
 
   let taskCount = 0;
+  let routineCount = 0;
   let decisionCount = 0;
   let actionCount = 0;
 
@@ -556,7 +591,7 @@ export function summarizeHitlTasks(
     const pKey = projectKey(project);
     if (selectedProject && pKey !== selectedProject) continue;
 
-    for (const task of project.tasks) {
+    for (const task of getProjectItems(project)) {
       const effectivelyArchived = Boolean(task.archived || project.archived);
       if (filters.archive === 'active' && effectivelyArchived) continue;
       if (filters.archive === 'archived' && !effectivelyArchived) continue;
@@ -568,6 +603,9 @@ export function summarizeHitlTasks(
       if (counts.total === 0) continue;
 
       taskCount += 1;
+      if (isRoutineItem(task)) {
+        routineCount += 1;
+      }
       decisionCount += counts.decisions;
       actionCount += counts.actions;
     }
@@ -575,6 +613,7 @@ export function summarizeHitlTasks(
 
   return {
     taskCount,
+    ...(routineCount > 0 ? { routineCount } : {}),
     decisionCount,
     actionCount,
     totalCount: decisionCount + actionCount

@@ -145,17 +145,30 @@ export function FilterToolbar({
         ? 'info'
         : 'clear';
 
+  const routineCount = hitlSummary.routineCount ?? 0;
+  const onlyRoutines = routineCount > 0 && routineCount === hitlSummary.taskCount;
+  const mixedHitl = routineCount > 0 && routineCount < hitlSummary.taskCount;
+  const hitlUnit = onlyRoutines
+    ? hitlSummary.taskCount === 1
+      ? 'routine'
+      : 'routines'
+    : mixedHitl
+      ? hitlSummary.taskCount === 1
+        ? 'item'
+        : 'items'
+      : hitlSummary.taskCount === 1
+        ? 'task'
+        : 'tasks';
+
   const hitlTitle =
     hitlSummary.taskCount === 0
       ? 'No tasks with pending Human in the Loop in current scope'
-      : `${hitlSummary.taskCount} ${hitlSummary.taskCount === 1 ? 'task' : 'tasks'} with ${hitlSummary.decisionCount} pending ${hitlSummary.decisionCount === 1 ? 'decision' : 'decisions'} and ${hitlSummary.actionCount} pending ${hitlSummary.actionCount === 1 ? 'action' : 'actions'}`;
+      : `${hitlSummary.taskCount} ${hitlUnit} with ${hitlSummary.decisionCount} pending ${hitlSummary.decisionCount === 1 ? 'decision' : 'decisions'} and ${hitlSummary.actionCount} pending ${hitlSummary.actionCount === 1 ? 'action' : 'actions'}`;
 
   const hitlCountLabel =
     hitlSummary.taskCount === 0
       ? '0'
-      : hitlSummary.taskCount === 1
-        ? '1 task'
-        : `${hitlSummary.taskCount} tasks`;
+      : `${hitlSummary.taskCount} ${hitlUnit}`;
 
   const hitlButtonClass = hitlOnly
     ? hitlTone === 'warning'
@@ -190,8 +203,8 @@ export function FilterToolbar({
               type="search"
               value={search}
               onChange={event => onSearchChange(event.target.value)}
-              placeholder="Search projects, tasks, milestones, repos…"
-              aria-label="Search projects, tasks, milestones, repos"
+              placeholder="Search projects, tasks, routines, milestones, repos…"
+              aria-label="Search projects, tasks, routines, milestones, repos"
               autoComplete="off"
             />
             <InputGroup.Addon align="end">
@@ -302,7 +315,7 @@ export function FilterToolbar({
                 {activeProjects.map(project => (
                   <Select.Option key={projectKey(project)} value={projectKey(project)}>
                     <span className="truncate">
-                      {project.name} ({project.tasks.length})
+                      {project.name} ({project.tasks.length + (project.routines?.length ?? 0)})
                     </span>
                   </Select.Option>
                 ))}
@@ -316,7 +329,7 @@ export function FilterToolbar({
                   {archivedProjects.map(project => (
                     <Select.Option key={projectKey(project)} value={projectKey(project)}>
                       <span className="truncate">
-                        {project.name} ({project.tasks.length})
+                        {project.name} ({project.tasks.length + (project.routines?.length ?? 0)})
                       </span>
                     </Select.Option>
                   ))}

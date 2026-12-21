@@ -280,10 +280,10 @@ for (const action of ['archive', 'unarchive']) {
   program
     .command(`${action} <target> [extra]`)
     .description(archiving
-      ? 'Archive a project or task into a sibling archived/ directory'
-      : 'Unarchive a project or task from a sibling archived/ directory')
-    .option('--type <type>', 'Explicit target type: project or task')
-    .option('-p, --project <project>', `Project slug or path when ${archiving ? 'archiving' : 'unarchiving'} a task`)
+      ? 'Archive a project, task, or routine into a sibling archived/ directory'
+      : 'Unarchive a project, task, or routine from a sibling archived/ directory')
+    .option('--type <type>', 'Explicit target type: project, task, or routine')
+    .option('-p, --project <project>', `Project slug or path when ${archiving ? 'archiving' : 'unarchiving'} a task or routine`)
     .option('-r, --root <roots...>', 'Workspace root(s) to resolve slugs')
     .option('--dry-run', 'Show the planned move without modifying disk')
     .option('--json', 'Output result as JSON')
@@ -349,8 +349,11 @@ bindOptions(dashboard)
     const { summary } = overview;
     console.log(`Zest Dev Dashboard running at ${instance.url}`);
     if (resolved.configLoaded) console.log(`Using config: ${resolved.configPath}`);
+    const routineSummary = summary.activeRoutineCount > 0
+      ? `, ${summary.activeRoutineCount} active routines`
+      : '';
     console.log(
-      `Scanned ${summary.projectCount} projects (${summary.activeTaskCount} active tasks, ${summary.archivedTaskCount} archived).`
+      `Scanned ${summary.projectCount} projects (${summary.activeTaskCount} active tasks${routineSummary}, ${summary.archivedTaskCount} archived).`
     );
     if (options.open) openBrowser(instance.url);
   });

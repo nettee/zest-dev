@@ -19,7 +19,18 @@ export interface TaskFiles {
   progress: boolean;
 }
 
+export type WorkItemKind = 'task' | 'routine';
+
+export type RoutineStatus = 'active' | 'paused';
+
+export interface RoutineFiles {
+  req: boolean;
+  sop: boolean;
+  progress: boolean;
+}
+
 export interface TaskItem {
+  kind?: 'task';
   slug: string;
   projectSlug: string;
   archived: boolean;
@@ -34,9 +45,36 @@ export interface TaskItem {
   updatedAt: string | null;
 }
 
+export interface RoutineItem {
+  kind: 'routine';
+  slug: string;
+  projectSlug: string;
+  archived: boolean;
+  title: string;
+  path: string;
+  files: RoutineFiles;
+  status: RoutineStatus;
+  schedule: string | null;
+  lastRun: string | null;
+  progress: null;
+  milestones: Milestone[];
+  humanInTheLoop: HumanInTheLoop;
+  checklist: ChecklistCount;
+  warnings: string[];
+  updatedAt: string | null;
+}
+
+export type WorkItem = TaskItem | RoutineItem;
+
+export function isRoutineItem(item: WorkItem): item is RoutineItem {
+  return item.kind === 'routine';
+}
+
 export interface ProjectStats {
   activeTasks: number;
   archivedTasks: number;
+  activeRoutines?: number;
+  archivedRoutines?: number;
   completedTasks: number;
   inProgressTasks: number;
   notStartedTasks: number;
@@ -55,6 +93,7 @@ export interface ProjectItem {
   repos: string[];
   docsCount: number;
   tasks: TaskItem[];
+  routines?: RoutineItem[];
   stats: ProjectStats;
   updatedAt: string | null;
 }
@@ -64,6 +103,8 @@ export interface WorkspaceSummary {
   archivedProjectCount: number;
   activeTaskCount: number;
   archivedTaskCount: number;
+  activeRoutineCount?: number;
+  archivedRoutineCount?: number;
   completedTaskCount: number;
   inProgressTaskCount: number;
   notStartedTaskCount: number;
@@ -81,7 +122,8 @@ export interface WorkspaceOverview {
 
 export interface TaskDocuments {
   progress: string | null;
-  plan: string | null;
+  plan?: string | null;
+  sop?: string | null;
   req: string | null;
 }
 
@@ -103,6 +145,26 @@ export interface TaskDetailResponse {
   artifacts: TaskArtifact[];
 }
 
+export interface RoutineDetailResponse {
+  project: TaskDetailResponse['project'];
+  routine: RoutineItem;
+  documents: TaskDocuments;
+  artifacts: TaskArtifact[];
+}
+
+export interface WorkItemDetail {
+  kind: WorkItemKind;
+  project: TaskDetailResponse['project'];
+  item: WorkItem;
+  documents: TaskDocuments;
+  artifacts: TaskArtifact[];
+}
+
+export interface ArtifactContentResponse {
+  path: string;
+  content: string;
+}
+
 export interface ProjectDetailResponse {
   project: ProjectItem;
   agentsMd: string | null;
@@ -120,15 +182,22 @@ export type ArchiveRequest =
       project: string;
       task: string;
       projectArchived?: boolean;
+    }
+  | {
+      type: 'routine';
+      project: string;
+      routine: string;
+      projectArchived?: boolean;
     };
 
 export interface ArchiveResponse {
   ok: boolean;
   action: ArchiveAction;
-  type: 'project' | 'task';
+  type: 'project' | 'task' | 'routine';
   slug: string;
   project: string;
   task: string | null;
+  routine?: string | null;
   from: string;
   to: string;
   dryRun: boolean;
@@ -137,6 +206,14 @@ export interface ArchiveResponse {
 export interface TaskRoute {
   project: string;
   task: string;
+  archived: boolean;
+  projectArchived: boolean;
+}
+
+export interface DetailRoute {
+  kind: WorkItemKind;
+  project: string;
+  slug: string;
   archived: boolean;
   projectArchived: boolean;
 }
@@ -157,7 +234,7 @@ export type TaskSortOption =
   | 'updated-desc'
   | 'name-asc';
 
-export type DocumentTabKey = 'progress' | 'plan' | 'req';
+export type DocumentTabKey = 'progress' | 'plan' | 'sop' | 'req';
 
 export type ThemeMode = 'light' | 'dark';
 

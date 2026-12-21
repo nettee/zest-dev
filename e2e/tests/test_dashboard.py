@@ -379,7 +379,9 @@ def test_dashboard_archived_projects_and_duplicate_slugs(cli, tmp_path):
     ]
     assert overview["summary"] == {
         "projectCount": 2, "archivedProjectCount": 1,
-        "activeTaskCount": 3, "archivedTaskCount": 1, "completedTaskCount": 1,
+        "activeTaskCount": 3, "archivedTaskCount": 1,
+        "activeRoutineCount": 0, "archivedRoutineCount": 0,
+        "completedTaskCount": 1,
         "inProgressTaskCount": 1, "notStartedTaskCount": 1, "averageProgress": 75,
         "milestonesDone": 3, "milestonesTotal": 4,
     }
@@ -517,7 +519,9 @@ def test_dashboard_archive_http_moves(cli, tmp_path):
         assert overview["projects"][-1]["archived"] is True
         assert overview["summary"] == {
             "projectCount": 1, "archivedProjectCount": 1,
-            "activeTaskCount": 1, "archivedTaskCount": 0, "completedTaskCount": 0,
+            "activeTaskCount": 1, "archivedTaskCount": 0,
+            "activeRoutineCount": 0, "archivedRoutineCount": 0,
+            "completedTaskCount": 0,
             "inProgressTaskCount": 0, "notStartedTaskCount": 1, "averageProgress": None,
             "milestonesDone": 0, "milestonesTotal": 0,
         }
@@ -688,3 +692,157 @@ human_in_the_loop:
     with _dashboard_server(cli, ws) as base:
         detail = _request(base, "/api/task?project=proj-hitl&task=full-hitl&archived=0")
         assert detail["task"]["humanInTheLoop"] == full["humanInTheLoop"]
+
+
+def test_dashboard_routines_scanning_api_artifact_and_archive(cli, tmp_path):
+    ws = tmp_path / "routine-ws"
+    # Routine-only project discovery
+    proj = ws / "proj-ops"
+    routine_dir = proj / "routines" / "feedback-triage"
+    _write_file(routine_dir / "req.md", "# Feedback Triage\n\nOngoing scope.\n")
+    _write_file(routine_dir / "sop.md", "# Feedback Triage — SOP\n\nCheck Loki first.\n")
+    _write_file(
+        routine_dir / "progress.md",
+        """---
+status: active
+schedule: "Daily 09:00 BJT"
+last_run: 2026-12-21T09:00:00Z
+human_in_the_loop:
+  decisions:
+    - |
+      **H1** OPEND-8045 escalation
+      - **Evidence**: Trace `66a2` confirmed early finish.
+      - **Options**: A. Vendor ticket; B. Shift route.
+  actions:
+    - "**H2** Review PR #2356"
+---
+
+# Feedback Triage
+
+## Open Items
+- [ ] Follow up OPEND-8045
+
+## Recently Resolved
+- [x] Closed OPEND-8091
+""",
+    )
+    _write_file(routine_dir / "pilot-run-2026-12-21.md", "# Pilot Ledger\n\n26 checked.\n")
+    _write_file(routine_dir / "runs" / "2026-12-21.md", "# Run Log\n\nOK.\n")
+    _write_file(routine_dir / "data.json", "{}\n")
+
+    # Routine missing sop.md & with invalid metadata
+    bad_dir = proj / "routines" / "bad-routine"
+    _write_file(bad_dir / "req.md", "# Bad Routine\n")
+    _write_file(
+        bad_dir / "progress.md",
+        "---\nstatus: weird\nschedule: ''\nlast_run: 123\n---\n# Bad Routine\n",
+    )
+
+    # Routine with same slug as a task (disambiguation check)
+    t_same = proj / "tasks" / "feedback-triage"
+    _write_file(t_same / "req.md", "# Task Same\n")
+    _write_file(t_same / "plan.md", "# Task Same\n")
+    _write_file(
+        t_same / "progress.md",
+        "---\nprogress: 40\nmilestones:\n  - name: M1\n    done: false\n---\n# Task Same\n",
+    )
+
+    # Archived routine
+    arch_dir = proj / "routines" / "archived" / "old-loop"
+    _write_file(arch_dir / "req.md", "# Old Loop\n")
+    _write_file(arch_dir / "sop.md", "# Old Loop\n")
+    _write_file(arch_dir / "progress.md", "---\nstatus: paused\n---\n# Old Loop\n")
+
+    overview = json.loads(cli.ok("dashboard", str(ws), "--json"))
+    assert overview["summary"]["projectCount"] == 1
+    assert overview["summary"]["activeTaskCount"] == 1
+    assert overview["summary"]["archivedTaskCount"] == 0
+    assert overview["summary"]["activeRoutineCount"] == 2
+    assert overview["summary"]["archivedRoutineCount"] == 1
+    # Task-only metrics remain unaffected by routines
+    assert overview["summary"]["averageProgress"] == 40
+    assert overview["summary"]["milestonesTotal"] == 1
+
+    proj_data = overview["projects"][0]
+    assert proj_data["stats"]["activeRoutines"] == 2
+    assert proj_data["stats"]["archivedRoutines"] == 1
+
+    routines = {r["slug"]: r for r in proj_data["routines"]}
+    r_main = routines["feedback-triage"]
+    assert r_main["kind"] == "routine"
+    assert r_main["status"] == "active"
+    assert r_main["schedule"] == "Daily 09:00 BJT"
+    assert r_main["lastRun"] == "2026-12-21T09:00:00.000Z"
+    assert r_main["progress"] is None
+    assert r_main["milestones"] == []
+    assert r_main["checklist"] == {"done": 1, "total": 2}
+    assert r_main["warnings"] == []
+    assert "\n" in r_main["humanInTheLoop"]["decisions"][0]
+
+    r_bad = routines["bad-routine"]
+    assert "Missing sop.md" in r_bad["warnings"]
+    assert not any("progress" in w.lower() for w in r_bad["warnings"])
+    assert not any("milestones" in w.lower() for w in r_bad["warnings"])
+    assert 'Invalid frontmatter "status" (expected "active" or "paused")' in r_bad["warnings"]
+    assert 'Frontmatter "schedule" must be a non-empty string' in r_bad["warnings"]
+    assert 'Frontmatter "last_run" must be a string or timestamp' in r_bad["warnings"]
+
+    outside = tmp_path / "secret.md"
+    _write_file(outside, "# Secret\n")
+    (routine_dir / "escape.md").symlink_to(outside)
+
+    with _dashboard_server(cli, ws) as base:
+        assert _request(base, "/projects/proj-ops/routines/feedback-triage")
+        assert _request(base, "/projects/proj-ops/routines/archived/old-loop")
+        _request(base, "/projects/proj-ops/routines/archived", status=404)
+
+        detail = _request(base, "/api/routine?project=proj-ops&routine=feedback-triage")
+        assert detail["routine"]["slug"] == "feedback-triage"
+        assert "sop" in detail["documents"] and "Check Loki first." in detail["documents"]["sop"]
+        assert not detail["documents"]["progress"].startswith("---")
+        artifact_names = [a["name"] for a in detail["artifacts"]]
+        assert "sop.md" not in artifact_names
+        assert "pilot-run-2026-12-21.md" in artifact_names
+        assert "runs" in artifact_names
+
+        # Valid artifact reads (top-level and nested)
+        top = _request(
+            base,
+            "/api/artifact?kind=routine&project=proj-ops&slug=feedback-triage&path=pilot-run-2026-12-21.md",
+        )
+        assert "26 checked." in top["content"]
+        nested = _request(
+            base,
+            "/api/artifact?kind=routine&project=proj-ops&slug=feedback-triage&path=runs/2026-12-21.md",
+        )
+        assert "# Run Log" in nested["content"]
+
+        # Guardrails: traversal, symlink escape, non-md, core doc
+        for bad in ["../req.md", "escape.md", "data.json", "sop.md", "progress.md"]:
+            _request(
+                base,
+                f"/api/artifact?kind=routine&project=proj-ops&slug=feedback-triage&path={bad}",
+                status=400,
+            )
+
+        # HTTP archive / unarchive routine
+        body = {"type": "routine", "project": "proj-ops", "routine": "feedback-triage"}
+        moved = _request(base, "/api/archive", body)
+        assert moved["type"] == "routine" and moved["routine"] == "feedback-triage"
+        assert (proj / "routines/archived/feedback-triage").is_dir()
+        assert (proj / "tasks/feedback-triage").is_dir()
+        _request(base, "/api/unarchive", body)
+        assert (proj / "routines/feedback-triage").is_dir()
+
+    # CLI archive / unarchive routine with slug collision disambiguation
+    env = isolated_global_env(tmp_path)
+    _write_file(Path(env["HOME"]) / ".zest-dev/config.toml", f'[dashboard]\nroots = ["{ws}"]\n')
+    assert "Ambiguous" in cli.fail("archive", "proj-ops", "feedback-triage", env=env)
+    cli.ok("archive", "routine", "feedback-triage", "-p", "proj-ops", env=env)
+    assert (proj / "routines/archived/feedback-triage").is_dir()
+    cli.ok("unarchive", "feedback-triage", "--type", "routine", "-p", "proj-ops", env=env)
+    assert (proj / "routines/feedback-triage").is_dir()
+    cli.ok("archive", "routine", "bad-routine", cwd=proj, env=env)
+    assert (proj / "routines/archived/bad-routine").is_dir()
+    cli.ok("unarchive", "bad-routine", cwd=proj / "routines/archived", env=env)
+    assert (proj / "routines/bad-routine").is_dir()

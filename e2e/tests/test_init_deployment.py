@@ -78,6 +78,10 @@ def test_default_global_init_installs_all_packaged_skills(cli):
         "surface a gate in `human_in_the_loop` only when reaching it requires human input or action",
         "Dashboard link when creating a task",
         "/projects/<project-slug>/tasks/<task-slug>",
+        "Routine structure",
+        "routines/archived/",
+        "sop.md",
+        "/projects/<project-slug>/routines/<routine-slug>",
         "4177",
     ]:
         assert expected_snippet in project_skill_content

@@ -8,16 +8,18 @@ import {
   ArrowLeftIcon,
   ArrowsClockwiseIcon
 } from '@phosphor-icons/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
-import { fetchTaskDetail, postArchiveAction } from '../../lib/api';
+import { fetchWorkItemDetail, postArchiveAction } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
-import { buildTaskUrl } from '../../lib/routes';
-import type {
-  ArchiveAction,
-  DocumentTabKey,
-  TaskDetailResponse,
-  TaskRoute
+import { buildItemUrl } from '../../lib/routes';
+import {
+  isRoutineItem,
+  type ArchiveAction,
+  type DetailRoute,
+  type DocumentTabKey,
+  type TaskRoute,
+  type WorkItemDetail
 } from '../../types/dashboard';
 import { ArchiveActionMenu } from '../ArchiveButton';
 import { BrandMark } from '../BrandMark';
@@ -27,28 +29,55 @@ import { WarningsBanner } from '../WarningsBanner';
 
 const POLL_INTERVAL_MS = 30000;
 
+function normalizeRoute(route: DetailRoute | TaskRoute): DetailRoute {
+  if ('kind' in route) return route;
+  return {
+    kind: 'task',
+    project: route.project,
+    slug: route.task,
+    archived: route.archived,
+    projectArchived: route.projectArchived
+  };
+}
+
 export function StandaloneTaskPage({
-  initialRoute,
+  initialRoute: rawInitialRoute,
   isDark,
   onToggleTheme,
   onNavigate
 }: {
-  initialRoute: TaskRoute;
+  initialRoute: DetailRoute | TaskRoute;
   isDark: boolean;
   onToggleTheme: () => void;
   onNavigate: (path: string) => void;
 }) {
   const toasts = useKumoToastManager();
+  const rawKind = 'kind' in rawInitialRoute ? rawInitialRoute.kind : 'task';
+  const rawSlug = 'kind' in rawInitialRoute ? rawInitialRoute.slug : rawInitialRoute.task;
+  const rawProject = rawInitialRoute.project;
+  const rawArchived = rawInitialRoute.archived;
+  const rawProjectArchived = rawInitialRoute.projectArchived;
+  const initialRoute = useMemo<DetailRoute>(
+    () =>
+      normalizeRoute({
+        kind: rawKind,
+        project: rawProject,
+        slug: rawSlug,
+        archived: rawArchived,
+        projectArchived: rawProjectArchived
+      }),
+    [rawKind, rawProject, rawSlug, rawArchived, rawProjectArchived]
+  );
 
-  const [route, setRoute] = useState<TaskRoute>(initialRoute);
-  const [detail, setDetail] = useState<TaskDetailResponse | null>(null);
+  const [route, setRoute] = useState<DetailRoute>(initialRoute);
+  const [detail, setDetail] = useState<WorkItemDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(true);
   const [archiving, setArchiving] = useState(false);
   const [activeDocTab, setActiveDocTab] = useState<DocumentTabKey>('progress');
 
-  const routeRef = useRef<TaskRoute>(route);
+  const routeRef = useRef<DetailRoute>(route);
   const loadingRef = useRef(false);
   const handleToggleArchiveRef = useRef<((explicitAction?: ArchiveAction) => Promise<void>) | null>(
     null
@@ -58,54 +87,57 @@ export function StandaloneTaskPage({
     routeRef.current = route;
   }, [route]);
 
-  const applyTaskDetail = useCallback((data: TaskDetailResponse) => {
+  const applyDetail = useCallback((data: WorkItemDetail) => {
     setDetail(data);
-    const nextRoute: TaskRoute = {
+    const nextRoute: DetailRoute = {
+      kind: data.kind,
       project: data.project.slug,
-      task: data.task.slug,
-      archived: Boolean(data.task.archived),
+      slug: data.item.slug,
+      archived: Boolean(data.item.archived),
       projectArchived: Boolean(data.project.archived)
     };
     routeRef.current = nextRoute;
     setRoute(nextRoute);
-    document.title = `${data.task.title} — ${data.project.slug} · Zest Dev`;
+    document.title = `${data.item.title} — ${data.project.slug} · Zest Dev`;
   }, []);
 
-  const loadTask = useCallback(
-    async (overrideRoute?: TaskRoute) => {
+  const loadItem = useCallback(
+    async (overrideRoute?: DetailRoute) => {
       const target = overrideRoute ?? routeRef.current;
       if (loadingRef.current) return;
       loadingRef.current = true;
       setLoading(true);
       setError(null);
       try {
-        const data = await fetchTaskDetail(target);
-        applyTaskDetail(data);
+        const data = await fetchWorkItemDetail(target);
+        applyDetail(data);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load task');
-        document.title = 'Task Unavailable · Zest Dev';
+        const label = target.kind === 'routine' ? 'routine' : 'task';
+        setError(err instanceof Error ? err.message : `Failed to load ${label}`);
+        document.title = `${target.kind === 'routine' ? 'Routine' : 'Task'} Unavailable · Zest Dev`;
       } finally {
         loadingRef.current = false;
         setLoading(false);
       }
     },
-    [applyTaskDetail]
+    [applyDetail]
   );
 
   useEffect(() => {
     let cancelled = false;
     routeRef.current = initialRoute;
     loadingRef.current = true;
-    fetchTaskDetail(initialRoute)
+    fetchWorkItemDetail(initialRoute)
       .then(data => {
         if (!cancelled) {
-          applyTaskDetail(data);
+          applyDetail(data);
         }
       })
       .catch(err => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load task');
-          document.title = 'Task Unavailable · Zest Dev';
+          const label = initialRoute.kind === 'routine' ? 'routine' : 'task';
+          setError(err instanceof Error ? err.message : `Failed to load ${label}`);
+          document.title = `${initialRoute.kind === 'routine' ? 'Routine' : 'Task'} Unavailable · Zest Dev`;
         }
       })
       .finally(() => {
@@ -118,31 +150,31 @@ export function StandaloneTaskPage({
       cancelled = true;
       loadingRef.current = false;
     };
-  }, [initialRoute, applyTaskDetail]);
+  }, [initialRoute, applyDetail]);
 
   useEffect(() => {
     if (!live) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void loadTask();
+        void loadItem();
       }
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [live, loadTask]);
+  }, [live, loadItem]);
 
   useEffect(() => {
     const onVisibilityChange = () => {
       if (live && document.visibilityState === 'visible') {
-        void loadTask();
+        void loadItem();
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, [live, loadTask]);
+  }, [live, loadItem]);
 
   useKeyboardShortcuts({
     onRefresh: () => {
-      void loadTask();
+      void loadItem();
     }
   });
 
@@ -152,17 +184,27 @@ export function StandaloneTaskPage({
       const current = routeRef.current;
       const action: ArchiveAction =
         explicitAction ?? (current.archived ? 'unarchive' : 'archive');
-      const label = detail?.task.title || current.task;
+      const label = detail?.item.title || current.slug;
+      const kind = current.kind;
 
       setArchiving(true);
       try {
-        await postArchiveAction(action, {
-          type: 'task',
-          project: current.project,
-          task: current.task,
-          projectArchived: current.projectArchived
-        });
-        const nextRoute: TaskRoute = {
+        const payload =
+          kind === 'routine'
+            ? ({
+                type: 'routine',
+                project: current.project,
+                routine: current.slug,
+                projectArchived: current.projectArchived
+              } as const)
+            : ({
+                type: 'task',
+                project: current.project,
+                task: current.slug,
+                projectArchived: current.projectArchived
+              } as const);
+        await postArchiveAction(action, payload);
+        const nextRoute: DetailRoute = {
           ...current,
           archived: action === 'archive'
         };
@@ -171,18 +213,19 @@ export function StandaloneTaskPage({
         window.history.replaceState(
           null,
           '',
-          buildTaskUrl(
+          buildItemUrl(
+            nextRoute.kind,
             nextRoute.project,
-            nextRoute.task,
+            nextRoute.slug,
             nextRoute.archived,
             nextRoute.projectArchived
           )
         );
-        await loadTask(nextRoute);
+        await loadItem(nextRoute);
 
         if (action === 'archive') {
           const toastId = toasts.add({
-            title: `Archived task "${label}"`,
+            title: `Archived ${kind} "${label}"`,
             variant: 'default',
             timeout: 6500,
             actions: [
@@ -199,14 +242,14 @@ export function StandaloneTaskPage({
           });
         } else {
           toasts.add({
-            title: `Restored task "${label}"`,
+            title: `Restored ${kind} "${label}"`,
             variant: 'success',
             timeout: 4500
           });
         }
       } catch (err) {
         toasts.add({
-          title: err instanceof Error ? err.message : `Failed to ${action} task`,
+          title: err instanceof Error ? err.message : `Failed to ${action} ${kind}`,
           variant: 'error',
           timeout: 6500
         });
@@ -214,18 +257,21 @@ export function StandaloneTaskPage({
         setArchiving(false);
       }
     },
-    [archiving, detail, loadTask, toasts]
+    [archiving, detail, loadItem, toasts]
   );
 
   useEffect(() => {
     handleToggleArchiveRef.current = handleToggleArchive;
   }, [handleToggleArchive]);
 
-  const task = detail?.task ?? null;
+  const item = detail?.item ?? null;
   const project = detail?.project ?? null;
-  const isTaskArchived = Boolean(task?.archived ?? route.archived);
+  const isRoutine = item ? isRoutineItem(item) : route.kind === 'routine';
+  const entityLabel = isRoutine ? 'Routine' : 'Task';
+  const isItemArchived = Boolean(item?.archived ?? route.archived);
   const isProjectArchived = Boolean(project?.archived ?? route.projectArchived);
-  const isDone = Boolean(task && !isTaskArchived && task.progress === 100);
+  const isDone = Boolean(item && !isRoutine && !isItemArchived && item.progress === 100);
+  const isPaused = Boolean(item && isRoutineItem(item) && item.status === 'paused');
 
   return (
     <div className="mx-auto flex max-w-[920px] flex-col gap-4 px-4 pt-4 pb-12 sm:px-6 sm:pt-6">
@@ -268,7 +314,7 @@ export function StandaloneTaskPage({
               <Breadcrumbs.Separator />
               <Breadcrumbs.Current>
                 <span className="truncate font-mono text-xs text-kumo-default">
-                  {isTaskArchived ? `archived/${task?.slug ?? route.task}` : (task?.slug ?? route.task)}
+                  {isItemArchived ? `archived/${item?.slug ?? route.slug}` : (item?.slug ?? route.slug)}
                 </span>
               </Breadcrumbs.Current>
             </Breadcrumbs>
@@ -276,10 +322,10 @@ export function StandaloneTaskPage({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {task && (
+          {item && (
             <ArchiveActionMenu
-              archived={isTaskArchived}
-              entityType="task"
+              archived={isItemArchived}
+              entityType={route.kind}
               busy={archiving}
               variant="secondary"
               size="sm"
@@ -294,9 +340,20 @@ export function StandaloneTaskPage({
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="m-0 min-w-0 break-words text-xl font-bold tracking-tight text-kumo-strong sm:text-2xl">
-            {error && !task ? 'Task Unavailable' : (task?.title ?? 'Loading…')}
+            {error && !item ? `${entityLabel} Unavailable` : (item?.title ?? 'Loading…')}
           </h1>
-          {isTaskArchived && (
+          {isRoutine && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-violet-300/80 bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-800 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-200">
+              <ArrowsClockwiseIcon size={11} weight="bold" aria-hidden="true" />
+              Routine
+            </span>
+          )}
+          {isPaused && (
+            <Badge variant="secondary" className="px-2 py-0.5 text-[11px]">
+              Paused
+            </Badge>
+          )}
+          {isItemArchived && (
             <Badge variant="secondary" className="px-2 py-0.5 text-[11px]">
               Archived
             </Badge>
@@ -309,9 +366,9 @@ export function StandaloneTaskPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {task && (
+          {item && (
             <span className="text-xs text-kumo-subtle tabular-nums">
-              Updated {formatDateTime(task.updatedAt)}
+              Updated {formatDateTime(item.updatedAt)}
             </span>
           )}
 
@@ -321,7 +378,7 @@ export function StandaloneTaskPage({
               onClick={() => {
                 setLive(prev => {
                   const next = !prev;
-                  if (next) void loadTask();
+                  if (next) void loadItem();
                   return next;
                 });
               }}
@@ -346,9 +403,9 @@ export function StandaloneTaskPage({
               shape="square"
               size="sm"
               disabled={loading}
-              onClick={() => void loadTask()}
+              onClick={() => void loadItem()}
               title="Refresh (r)"
-              aria-label="Refresh task"
+              aria-label={isRoutine ? 'Refresh routine' : 'Refresh task'}
               className="text-kumo-subtle hover:text-kumo-strong"
               icon={
                 <ArrowsClockwiseIcon
@@ -366,7 +423,7 @@ export function StandaloneTaskPage({
       {loading && !detail ? (
         <Surface className="flex items-center justify-center gap-2 rounded-xl border border-kumo-line bg-kumo-base py-12 text-sm text-kumo-subtle">
           <Loader size="sm" />
-          <span>Loading task…</span>
+          <span>{isRoutine ? 'Loading routine…' : 'Loading task…'}</span>
         </Surface>
       ) : detail ? (
         <main>

@@ -2,7 +2,7 @@ import { Badge } from '@cloudflare/kumo/components/badge';
 import { Surface } from '@cloudflare/kumo/components/surface';
 import { CalendarBlankIcon, CaretDownIcon, ClockIcon } from '@phosphor-icons/react';
 import type { TimeGroupBlock } from '../../lib/filters';
-import type { ProjectItem, TaskItem } from '../../types/dashboard';
+import type { ProjectItem, WorkItem } from '../../types/dashboard';
 import { TaskRow } from './TaskRow';
 
 export function TimeGroupCard({
@@ -21,8 +21,8 @@ export function TimeGroupCard({
   now?: Date;
   busyKeys: Set<string>;
   onToggleCollapse: () => void;
-  onSelectTask: (project: ProjectItem, task: TaskItem) => void;
-  onToggleTaskArchive: (project: ProjectItem, task: TaskItem) => void;
+  onSelectTask: (project: ProjectItem, task: WorkItem) => void;
+  onToggleTaskArchive: (project: ProjectItem, task: WorkItem) => void;
 }) {
   const { stats } = group;
   const Icon = group.key === 'today' ? ClockIcon : CalendarBlankIcon;
@@ -89,7 +89,7 @@ export function TimeGroupCard({
               showProject
               now={now}
               busy={busyKeys.has(
-                `task:${entry.project.slug}:${entry.project.archived ? 1 : 0}:${entry.task.slug}`
+                `${entry.task.kind ?? 'task'}:${entry.project.slug}:${entry.project.archived ? 1 : 0}:${entry.task.slug}`
               )}
               onSelect={() => onSelectTask(entry.project, entry.task)}
               onToggleArchive={() => onToggleTaskArchive(entry.project, entry.task)}

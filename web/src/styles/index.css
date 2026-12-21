@@ -59,6 +59,15 @@
   margin: 4px 0 6px;
 }
 
+.zest-markdown-compact li {
+  margin: 2px 0;
+}
+
+.zest-markdown-compact p + ul,
+.zest-markdown-compact p + ol {
+  margin-top: 2px;
+}
+
 .zest-markdown h1,
 .zest-markdown h2,
 .zest-markdown h3,
