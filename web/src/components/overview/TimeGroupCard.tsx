@@ -9,6 +9,7 @@ export function TimeGroupCard({
   group,
   isCollapsed,
   archived = false,
+  defaultHitlExpanded = false,
   now,
   busyKeys,
   onToggleCollapse,
@@ -18,6 +19,7 @@ export function TimeGroupCard({
   group: TimeGroupBlock;
   isCollapsed: boolean;
   archived?: boolean;
+  defaultHitlExpanded?: boolean;
   now?: Date;
   busyKeys: Set<string>;
   onToggleCollapse: () => void;
@@ -87,6 +89,7 @@ export function TimeGroupCard({
               project={entry.project}
               task={entry.task}
               showProject
+              defaultHitlExpanded={defaultHitlExpanded}
               now={now}
               busy={busyKeys.has(
                 `${entry.task.kind ?? 'task'}:${entry.project.slug}:${entry.project.archived ? 1 : 0}:${entry.task.slug}`

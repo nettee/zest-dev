@@ -178,7 +178,7 @@ describe('OverviewPage', () => {
     expect(screen.getByText('Legacy Project')).toBeInTheDocument();
   });
 
-  it('renders inline HITL directly under each task, toggles collapse without opening drawer, and starts collapsed on archived tasks', async () => {
+  it('keeps inline HITL collapsed by default on active and archived tasks and toggles without opening drawer', async () => {
     const user = userEvent.setup();
     const overview = makeOverview();
     overview.projects[0].tasks.push(
@@ -222,38 +222,42 @@ describe('OverviewPage', () => {
 
     renderOverviewPage();
 
-    const gateInline = await screen.findByRole('region', {
+    expect(await screen.findByText('Release Gate')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Setup CI Gates' })
+    ).not.toBeInTheDocument();
+
+    const expandBtn = screen.getByRole('button', {
+      name: 'Expand 2 Human in the Loop items for Release Gate'
+    });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+
+    const hitlFilterBtn = screen.getByRole('button', { name: /^HITL\s+1 task$/i });
+    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'warning');
+
+    // Toggle expand/collapse on Release Gate without opening detail drawer
+    await user.click(expandBtn);
+    const gateInline = screen.getByRole('region', {
       name: 'Human in the Loop for Release Gate'
     });
     expect(gateInline).toHaveAttribute('data-widget', 'task-inline-hitl');
     expect(gateInline).toHaveAttribute('data-tone', 'warning');
     expect(within(gateInline).getByText('Approve canary window')).toBeInTheDocument();
     expect(within(gateInline).getByText('BUILD_TOKEN')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('region', { name: 'Human in the Loop for Setup CI Gates' })
-    ).not.toBeInTheDocument();
-
-    const hitlFilterBtn = screen.getByRole('button', { name: /^HITL\s+1 task$/i });
-    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'warning');
-
-    // Toggle collapse/expand on Release Gate without opening detail drawer
-    const toggleBtn = screen.getByRole('button', {
-      name: 'Collapse 2 Human in the Loop items for Release Gate'
-    });
-    await user.click(toggleBtn);
-    expect(
-      screen.queryByRole('region', { name: 'Human in the Loop for Release Gate' })
-    ).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     await user.click(
       screen.getByRole('button', {
-        name: 'Expand 2 Human in the Loop items for Release Gate'
+        name: 'Collapse 2 Human in the Loop items for Release Gate'
       })
     );
     expect(
-      screen.getByRole('region', { name: 'Human in the Loop for Release Gate' })
-    ).toBeInTheDocument();
+      screen.queryByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     // Archived task inline HITL starts collapsed and expands on click
     await user.click(screen.getByRole('button', { name: /Archived tasks/i }));
@@ -273,6 +277,7 @@ describe('OverviewPage', () => {
   });
 
   it('uses info tone on inline HITL and quick filter when only actions are pending', async () => {
+    const user = userEvent.setup();
     const overview = makeOverview();
     overview.projects[0].tasks[0].humanInTheLoop = {
       decisions: [],
@@ -282,14 +287,22 @@ describe('OverviewPage', () => {
 
     renderOverviewPage();
 
-    const inlineHitl = await screen.findByRole('region', {
+    const hitlFilterBtn = await screen.findByRole('button', { name: /^HITL\s+1 task$/i });
+    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'info');
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Setup CI Gates' })
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Expand 1 Human in the Loop item for Setup CI Gates'
+      })
+    );
+    const inlineHitl = screen.getByRole('region', {
       name: 'Human in the Loop for Setup CI Gates'
     });
     expect(inlineHitl).toHaveAttribute('data-tone', 'info');
     expect(within(inlineHitl).getByText('Merge PR #2340')).toBeInTheDocument();
-
-    const hitlFilterBtn = screen.getByRole('button', { name: /^HITL\s+1 task$/i });
-    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'info');
   });
 
   it('filters to only HITL tasks across By Project and By Time views and restores on toggle or reset', async () => {
@@ -355,6 +368,14 @@ describe('OverviewPage', () => {
     renderOverviewPage();
     expect(await screen.findByText('Quiet Project')).toBeInTheDocument();
     expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: 'Expand 1 Human in the Loop item for Release Gate'
+      })
+    ).toHaveAttribute('aria-expanded', 'false');
 
     const hitlFilterBtn = screen.getByRole('button', { name: /^HITL\s+1 task$/i });
     await user.click(hitlFilterBtn);
@@ -363,24 +384,107 @@ describe('OverviewPage', () => {
     expect(screen.queryByText('Setup CI Gates')).not.toBeInTheDocument();
     expect(screen.queryByText('Quiet Project')).not.toBeInTheDocument();
 
-    // Persists filtering when switching to By Time view
+    // Selecting HITL filter auto-expands inline HITL, and manual toggle still works
+    expect(
+      screen.getByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Approve canary window')).toBeInTheDocument();
+    const collapseInHitl = screen.getByRole('button', {
+      name: 'Collapse 1 Human in the Loop item for Release Gate'
+    });
+    expect(collapseInHitl).toHaveAttribute('aria-expanded', 'true');
+    await user.click(collapseInHitl);
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Expand 1 Human in the Loop item for Release Gate'
+      })
+    );
+    expect(
+      screen.getByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).toBeInTheDocument();
+
+    // Persists filtering and default-expanded inline HITL when switching to By Time view
     await user.click(screen.getByRole('tab', { name: /By Time/i }));
     expect(screen.getByText('Release Gate')).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).toBeInTheDocument();
     expect(screen.queryByText('Setup CI Gates')).not.toBeInTheDocument();
     expect(screen.queryByText('Quiet Task')).not.toBeInTheDocument();
 
-    // Clicking HITL button again restores all tasks
+    // Clicking HITL button again restores all tasks and auto-collapses inline HITL
     await user.click(hitlFilterBtn);
     expect(hitlFilterBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
     expect(screen.getByText('Quiet Task')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).not.toBeInTheDocument();
 
-    // Reset button also clears hitlOnly
+    // Manual expand before toggling HITL on, then Reset, collapses inline HITL
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Expand 1 Human in the Loop item for Release Gate'
+      })
+    );
+    expect(
+      screen.getByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).toBeInTheDocument();
     await user.click(hitlFilterBtn);
     expect(screen.queryByText('Quiet Task')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Reset/i }));
     expect(hitlFilterBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Quiet Task')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('auto-expands archived task inline HITL when Archived scope and HITL filter are selected', async () => {
+    const user = userEvent.setup();
+    const overview = makeOverview();
+    overview.projects[0].tasks.push({
+      slug: 'old-gate',
+      projectSlug: 'alpha',
+      archived: true,
+      title: 'Archived Gate',
+      path: '/Users/dev/workspace/alpha/tasks/archived/old-gate',
+      files: { req: true, plan: true, progress: true },
+      progress: 100,
+      milestones: [],
+      humanInTheLoop: {
+        decisions: ['Old archived decision'],
+        actions: []
+      },
+      checklist: { done: 0, total: 0 },
+      warnings: [],
+      updatedAt: '2026-12-10T09:30:00.000Z'
+    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(overview)));
+
+    renderOverviewPage();
+    await screen.findByText('Project Alpha');
+
+    await user.click(screen.getByRole('tab', { name: 'Archived' }));
+    expect(await screen.findByText('Archived Gate')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Archived Gate' })
+    ).not.toBeInTheDocument();
+
+    const hitlFilterBtn = screen.getByRole('button', { name: /^HITL\s+1 task$/i });
+    await user.click(hitlFilterBtn);
+    expect(
+      screen.getByRole('region', { name: 'Human in the Loop for Archived Gate' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Old archived decision')).toBeInTheDocument();
+
+    await user.click(hitlFilterBtn);
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Archived Gate' })
+    ).not.toBeInTheDocument();
   });
 
   it('filters by search query, shows empty state, and resets filters', async () => {
@@ -572,14 +676,31 @@ describe('OverviewPage', () => {
     expect(screen.getAllByText('2 open').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('1 task · 1 routine')).toBeInTheDocument();
 
-    // Multi-line HITL starts collapsed to headline inline, expands on Details click
+    // Routine inline HITL starts collapsed; expanding reveals headline while details stay collapsed
+    expect(screen.queryByText(/Escalate OPEND-8045/)).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Expand 1 Human in the Loop item for Feedback Triage'
+      })
+    );
     expect(screen.getByText(/Escalate OPEND-8045/)).toBeInTheDocument();
     expect(screen.queryByText(/Evidence: trace 66a2/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Details' }));
     expect(await screen.findByText(/Evidence: trace 66a2/)).toBeInTheDocument();
 
-    // Filter toolbar HITL button reports routine
-    expect(screen.getByRole('button', { name: /HITL/i })).toHaveTextContent('1 routine');
+    // Filter toolbar HITL button reports routine and auto-expands/collapses inline HITL
+    const hitlFilterBtn = screen.getByRole('button', { name: /HITL/i });
+    expect(hitlFilterBtn).toHaveTextContent('1 routine');
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Collapse 1 Human in the Loop item for Feedback Triage'
+      })
+    );
+    expect(screen.queryByText(/Escalate OPEND-8045/)).not.toBeInTheDocument();
+    await user.click(hitlFilterBtn);
+    expect(screen.getByText(/Escalate OPEND-8045/)).toBeInTheDocument();
+    await user.click(hitlFilterBtn);
+    expect(screen.queryByText(/Escalate OPEND-8045/)).not.toBeInTheDocument();
 
     // Open routine detail drawer and verify sop.md tab
     await user.click(screen.getByText('Feedback Triage'));

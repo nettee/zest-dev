@@ -14,6 +14,7 @@ export function ProjectCard({
   archivedTasks,
   isCollapsed,
   isArchivedTasksExpanded,
+  defaultHitlExpanded = false,
   now,
   busyKeys,
   onToggleCollapse,
@@ -28,6 +29,7 @@ export function ProjectCard({
   archivedTasks: WorkItem[];
   isCollapsed: boolean;
   isArchivedTasksExpanded: boolean;
+  defaultHitlExpanded?: boolean;
   now?: Date;
   busyKeys: Set<string>;
   onToggleCollapse: () => void;
@@ -240,6 +242,7 @@ export function ProjectCard({
                     key={`active:${itemKind}:${task.slug}`}
                     project={project}
                     task={task}
+                    defaultHitlExpanded={defaultHitlExpanded}
                     now={now}
                     busy={busyKeys.has(
                       `${itemKind}:${project.slug}:${isArchivedProject ? 1 : 0}:${task.slug}`
@@ -282,6 +285,7 @@ export function ProjectCard({
                             key={`archived:${itemKind}:${task.slug}`}
                             project={project}
                             task={task}
+                            defaultHitlExpanded={defaultHitlExpanded}
                             now={now}
                             busy={busyKeys.has(
                               `${itemKind}:${project.slug}:${isArchivedProject ? 1 : 0}:${task.slug}`
