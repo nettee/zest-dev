@@ -702,7 +702,7 @@ def test_dashboard_routines_scanning_api_artifact_and_archive(cli, tmp_path):
     _write_file(routine_dir / "req.md", "# Feedback Triage\n\nOngoing scope.\n")
     _write_file(routine_dir / "sop.md", "# Feedback Triage — SOP\n\nCheck Loki first.\n")
     _write_file(
-        routine_dir / "progress.md",
+        routine_dir / "status.md",
         """---
 status: active
 schedule: "Daily 09:00 BJT"
@@ -734,7 +734,7 @@ human_in_the_loop:
     bad_dir = proj / "routines" / "bad-routine"
     _write_file(bad_dir / "req.md", "# Bad Routine\n")
     _write_file(
-        bad_dir / "progress.md",
+        bad_dir / "status.md",
         "---\nstatus: weird\nschedule: ''\nlast_run: 123\n---\n# Bad Routine\n",
     )
 
@@ -751,7 +751,7 @@ human_in_the_loop:
     arch_dir = proj / "routines" / "archived" / "old-loop"
     _write_file(arch_dir / "req.md", "# Old Loop\n")
     _write_file(arch_dir / "sop.md", "# Old Loop\n")
-    _write_file(arch_dir / "progress.md", "---\nstatus: paused\n---\n# Old Loop\n")
+    _write_file(arch_dir / "status.md", "---\nstatus: paused\n---\n# Old Loop\n")
 
     overview = json.loads(cli.ok("dashboard", str(ws), "--json"))
     assert overview["summary"]["projectCount"] == 1
@@ -799,9 +799,11 @@ human_in_the_loop:
         detail = _request(base, "/api/routine?project=proj-ops&routine=feedback-triage")
         assert detail["routine"]["slug"] == "feedback-triage"
         assert "sop" in detail["documents"] and "Check Loki first." in detail["documents"]["sop"]
-        assert not detail["documents"]["progress"].startswith("---")
+        assert "status" in detail["documents"] and not detail["documents"]["status"].startswith("---")
+        assert "progress" not in detail["documents"]
         artifact_names = [a["name"] for a in detail["artifacts"]]
         assert "sop.md" not in artifact_names
+        assert "status.md" not in artifact_names
         assert "pilot-run-2026-12-21.md" in artifact_names
         assert "runs" in artifact_names
 
@@ -818,7 +820,7 @@ human_in_the_loop:
         assert "# Run Log" in nested["content"]
 
         # Guardrails: traversal, symlink escape, non-md, core doc
-        for bad in ["../req.md", "escape.md", "data.json", "sop.md", "progress.md"]:
+        for bad in ["../req.md", "escape.md", "data.json", "sop.md", "status.md"]:
             _request(
                 base,
                 f"/api/artifact?kind=routine&project=proj-ops&slug=feedback-triage&path={bad}",

@@ -81,6 +81,7 @@ def test_default_global_init_installs_all_packaged_skills(cli):
         "Routine structure",
         "routines/archived/",
         "sop.md",
+        "status.md",
         "/projects/<project-slug>/routines/<routine-slug>",
         "4177",
     ]:

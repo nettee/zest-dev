@@ -517,7 +517,7 @@ describe('OverviewPage', () => {
       archived: false,
       title: 'Feedback Triage',
       path: '/Users/dev/workspace/alpha/routines/feedback-triage',
-      files: { req: true, sop: true, progress: true },
+      files: { req: true, sop: true, status: true },
       status: 'active' as const,
       schedule: 'Daily 09:00',
       lastRun: '2026-12-20T09:00:00.000Z',
@@ -549,7 +549,7 @@ describe('OverviewPage', () => {
               repos: ['api-core']
             },
             routine,
-            documents: { progress: '- [ ] Check queue', sop: '# SOP', req: '# Req' },
+            documents: { status: '- [ ] Check queue', sop: '# SOP', req: '# Req' },
             artifacts: []
           })
         );
@@ -583,7 +583,8 @@ describe('OverviewPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Feedback Triage' });
     expect(within(dialog).getAllByText('Routine').length).toBeGreaterThanOrEqual(1);
     await user.click(within(dialog).getByRole('button', { name: /Documents/i }));
-    expect(await within(dialog).findByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
+    expect(await within(dialog).findByRole('tab', { name: 'status.md' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Routine actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Archive routine' }));

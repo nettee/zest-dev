@@ -71,7 +71,7 @@ function TaskDetailContentInner({
       />
 
       <ChecklistCard
-        progressMarkdown={documents.progress}
+        progressMarkdown={isRoutine ? documents.status : documents.progress}
         collapseCompletedGroups={isRoutine}
         disableSpecialItems={isRoutine}
         onOpenDocTab={handleOpenDocTab}
