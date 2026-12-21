@@ -8,10 +8,11 @@ import {
   ClockCounterClockwiseIcon,
   FoldersIcon,
   MagnifyingGlassIcon,
+  UserCheckIcon,
   XIcon
 } from '@phosphor-icons/react';
 import { useMemo, type RefObject } from 'react';
-import { ALL_PROJECTS_VALUE } from '../../lib/filters';
+import { ALL_PROJECTS_VALUE, type HitlFilterSummary } from '../../lib/filters';
 import { projectKey } from '../../lib/routes';
 import type {
   ArchiveScopeFilter,
@@ -53,7 +54,7 @@ const STATUS_TABS = [
   { value: 'in-progress', label: 'In Progress' },
   { value: 'completed', label: 'Completed' },
   { value: 'not-started', label: 'Not Started' },
-  { value: 'warning', label: 'Needs Alignment' }
+  { value: 'warning', label: 'Warnings' }
 ];
 
 const SORT_ITEMS: Array<{ value: TaskSortOption; label: string }> = [
@@ -72,12 +73,15 @@ export function FilterToolbar({
   selectedProject,
   archiveScope,
   statusFilter,
+  hitlOnly,
+  hitlSummary,
   sortOption,
   onViewModeChange,
   onSearchChange,
   onProjectChange,
   onArchiveChange,
   onStatusChange,
+  onHitlOnlyChange,
   onSortChange,
   onReset
 }: {
@@ -88,12 +92,15 @@ export function FilterToolbar({
   selectedProject: string;
   archiveScope: ArchiveScopeFilter;
   statusFilter: TaskStatusFilter;
+  hitlOnly: boolean;
+  hitlSummary: HitlFilterSummary;
   sortOption: TaskSortOption;
   onViewModeChange: (mode: OverviewViewMode) => void;
   onSearchChange: (value: string) => void;
   onProjectChange: (value: string) => void;
   onArchiveChange: (value: ArchiveScopeFilter) => void;
   onStatusChange: (value: TaskStatusFilter) => void;
+  onHitlOnlyChange: (value: boolean) => void;
   onSortChange: (value: TaskSortOption) => void;
   onReset: () => void;
 }) {
@@ -128,7 +135,47 @@ export function FilterToolbar({
     selectedProject !== ALL_PROJECTS_VALUE ||
     archiveScope !== 'all' ||
     statusFilter !== 'all' ||
+    hitlOnly ||
     sortOption !== 'default';
+
+  const hitlTone =
+    hitlSummary.decisionCount > 0
+      ? 'warning'
+      : hitlSummary.actionCount > 0
+        ? 'info'
+        : 'clear';
+
+  const hitlTitle =
+    hitlSummary.taskCount === 0
+      ? 'No tasks with pending Human in the Loop in current scope'
+      : `${hitlSummary.taskCount} ${hitlSummary.taskCount === 1 ? 'task' : 'tasks'} with ${hitlSummary.decisionCount} pending ${hitlSummary.decisionCount === 1 ? 'decision' : 'decisions'} and ${hitlSummary.actionCount} pending ${hitlSummary.actionCount === 1 ? 'action' : 'actions'}`;
+
+  const hitlCountLabel =
+    hitlSummary.taskCount === 0
+      ? '0'
+      : hitlSummary.taskCount === 1
+        ? '1 task'
+        : `${hitlSummary.taskCount} tasks`;
+
+  const hitlButtonClass = hitlOnly
+    ? hitlTone === 'warning'
+      ? 'border-amber-600 bg-amber-600 text-white hover:bg-amber-700 dark:border-amber-500 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-400'
+      : hitlTone === 'info'
+        ? 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700 dark:border-blue-500 dark:bg-blue-500 dark:text-blue-950 dark:hover:bg-blue-400'
+        : 'border-kumo-strong bg-kumo-strong text-kumo-base'
+    : hitlTone === 'warning'
+      ? 'border-amber-300/90 bg-amber-50 text-amber-900 hover:bg-amber-100/90 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25'
+      : hitlTone === 'info'
+        ? 'border-blue-300/90 bg-blue-50 text-blue-900 hover:bg-blue-100/90 dark:border-blue-500/40 dark:bg-blue-500/15 dark:text-blue-200 dark:hover:bg-blue-500/25'
+        : 'border-kumo-line bg-kumo-recessed/70 text-kumo-subtle hover:bg-kumo-recessed hover:text-kumo-strong';
+
+  const hitlPillClass = hitlOnly
+    ? 'bg-white/20 text-current dark:bg-black/15'
+    : hitlTone === 'warning'
+      ? 'bg-amber-500/15 text-amber-900 dark:bg-amber-400/20 dark:text-amber-100'
+      : hitlTone === 'info'
+        ? 'bg-blue-500/15 text-blue-900 dark:bg-blue-400/20 dark:text-blue-100'
+        : 'bg-kumo-base/90 text-kumo-subtle';
 
   return (
     <Surface className="mb-5 flex flex-col gap-3 rounded-xl border border-kumo-line bg-kumo-base p-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:p-3.5">
@@ -194,7 +241,7 @@ export function FilterToolbar({
         />
       </div>
 
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <Tabs
             variant="segmented"
@@ -215,6 +262,24 @@ export function FilterToolbar({
             onValueChange={val => onStatusChange(val as TaskStatusFilter)}
             className="w-fit max-w-full"
           />
+          <span className="hidden h-4 w-px shrink-0 bg-kumo-line sm:block" aria-hidden="true" />
+          <button
+            type="button"
+            aria-pressed={hitlOnly}
+            data-filter="hitl"
+            data-tone={hitlTone}
+            title={hitlTitle}
+            onClick={() => onHitlOnlyChange(!hitlOnly)}
+            className={`inline-flex h-6 w-fit shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand ${hitlButtonClass}`}
+          >
+            <UserCheckIcon size={13} weight="bold" aria-hidden="true" className="shrink-0" />
+            <span>HITL</span>
+            <span
+              className={`rounded-full px-1.5 py-0 text-[10.5px] font-semibold leading-tight tabular-nums ${hitlPillClass}`}
+            >
+              {hitlCountLabel}
+            </span>
+          </button>
         </div>
 
         <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:items-center">

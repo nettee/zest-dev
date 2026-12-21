@@ -15,9 +15,9 @@ import {
 } from '../../lib/api';
 import {
   ALL_PROJECTS_VALUE,
-  collectOverviewHitl,
   filterProjects,
   filterTasksTimeline,
+  summarizeHitlTasks,
   type TimeGroupBlock
 } from '../../lib/filters';
 import { projectKey } from '../../lib/routes';
@@ -35,7 +35,6 @@ import { WarningsBanner } from '../WarningsBanner';
 import { DetailDrawer, type DrawerState } from './DetailDrawer';
 import { FilterToolbar } from './FilterToolbar';
 import { OverviewHeader } from './OverviewHeader';
-import { OverviewHitlPanel } from './OverviewHitlPanel';
 import { ProjectCard } from './ProjectCard';
 import { TimeGroupCard } from './TimeGroupCard';
 
@@ -67,6 +66,7 @@ export function OverviewPage({
   const [selectedProject, setSelectedProject] = useState(ALL_PROJECTS_VALUE);
   const [archiveScope, setArchiveScope] = useState<ArchiveScopeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<TaskStatusFilter>('all');
+  const [hitlOnly, setHitlOnly] = useState(false);
   const [sortOption, setSortOption] = useState<TaskSortOption>('default');
 
   const [collapsedActive, setCollapsedActive] = useState<Set<string>>(() => new Set());
@@ -363,6 +363,7 @@ export function OverviewPage({
     setSelectedProject(ALL_PROJECTS_VALUE);
     setArchiveScope('all');
     setStatusFilter('all');
+    setHitlOnly(false);
     setSortOption('default');
   }, []);
 
@@ -380,9 +381,10 @@ export function OverviewPage({
       project: selectedProject,
       archive: archiveScope,
       status: statusFilter,
-      sort: sortOption
+      sort: sortOption,
+      hitlOnly
     });
-  }, [overview, viewMode, search, selectedProject, archiveScope, statusFilter, sortOption]);
+  }, [overview, viewMode, search, selectedProject, archiveScope, statusFilter, sortOption, hitlOnly]);
 
   const timeline = useMemo(() => {
     if (!overview || viewMode !== 'timeline') return null;
@@ -393,7 +395,8 @@ export function OverviewPage({
         project: selectedProject,
         archive: archiveScope,
         status: statusFilter,
-        sort: sortOption
+        sort: sortOption,
+        hitlOnly
       },
       referenceNow
     );
@@ -405,20 +408,21 @@ export function OverviewPage({
     archiveScope,
     statusFilter,
     sortOption,
+    hitlOnly,
     referenceNow
   ]);
 
-  const overviewHitl = useMemo(() => {
-    if (!overview) return null;
-    return collectOverviewHitl(overview.projects, {
+  const hitlSummary = useMemo(() => {
+    if (!overview) {
+      return { taskCount: 0, decisionCount: 0, actionCount: 0, totalCount: 0 };
+    }
+    return summarizeHitlTasks(overview.projects, {
       search,
       project: selectedProject,
-      archive: archiveScope
+      archive: archiveScope,
+      status: statusFilter
     });
-  }, [overview, search, selectedProject, archiveScope]);
-
-  const hasHitlFilter =
-    Boolean(search.trim()) || selectedProject !== ALL_PROJECTS_VALUE;
+  }, [overview, search, selectedProject, archiveScope, statusFilter]);
 
   const isDrawerArchiveBusy = useMemo(() => {
     if (drawerState.kind === 'closed') return false;
@@ -586,40 +590,26 @@ export function OverviewPage({
       />
 
       {overview && (
-        <>
-          <FilterToolbar
-            searchInputRef={searchInputRef}
-            projects={overview.projects}
-            viewMode={viewMode}
-            search={search}
-            selectedProject={selectedProject}
-            archiveScope={archiveScope}
-            statusFilter={statusFilter}
-            sortOption={sortOption}
-            onViewModeChange={setViewMode}
-            onSearchChange={setSearch}
-            onProjectChange={setSelectedProject}
-            onArchiveChange={setArchiveScope}
-            onStatusChange={setStatusFilter}
-            onSortChange={setSortOption}
-            onReset={handleResetFilters}
-          />
-          {overviewHitl && (
-            <OverviewHitlPanel
-              summary={overviewHitl}
-              hasFilter={hasHitlFilter}
-              now={referenceNow}
-              onSelectTask={(project: ProjectItem, task: TaskItem) =>
-                void openTaskDrawer(
-                  project.slug,
-                  task.slug,
-                  Boolean(task.archived),
-                  Boolean(project.archived)
-                )
-              }
-            />
-          )}
-        </>
+        <FilterToolbar
+          searchInputRef={searchInputRef}
+          projects={overview.projects}
+          viewMode={viewMode}
+          search={search}
+          selectedProject={selectedProject}
+          archiveScope={archiveScope}
+          statusFilter={statusFilter}
+          hitlOnly={hitlOnly}
+          hitlSummary={hitlSummary}
+          sortOption={sortOption}
+          onViewModeChange={setViewMode}
+          onSearchChange={setSearch}
+          onProjectChange={setSelectedProject}
+          onArchiveChange={setArchiveScope}
+          onStatusChange={setStatusFilter}
+          onHitlOnlyChange={setHitlOnly}
+          onSortChange={setSortOption}
+          onReset={handleResetFilters}
+        />
       )}
 
       <main className="flex flex-col gap-3.5">

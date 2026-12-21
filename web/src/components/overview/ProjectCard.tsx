@@ -2,6 +2,7 @@ import { Badge } from '@cloudflare/kumo/components/badge';
 import { Button } from '@cloudflare/kumo/components/button';
 import { Surface } from '@cloudflare/kumo/components/surface';
 import { ArchiveIcon, CaretDownIcon, FileTextIcon } from '@phosphor-icons/react';
+import { countTaskHitl } from '../../lib/filters';
 import type { ProjectItem, TaskItem } from '../../types/dashboard';
 import { ArchiveIconButton } from '../ArchiveButton';
 import { ProgressBar } from '../ProgressBar';
@@ -44,6 +45,14 @@ export function ProjectCard({
 
   const visibleRepos = (project.repos || []).slice(0, 8);
   const hiddenReposCount = Math.max(0, (project.repos || []).length - 8);
+  let projectHitlDecisions = 0;
+  let projectHitlActions = 0;
+  for (const task of activeTasks) {
+    const counts = countTaskHitl(task);
+    projectHitlDecisions += counts.decisions;
+    projectHitlActions += counts.actions;
+  }
+  const projectHitlTotal = projectHitlDecisions + projectHitlActions;
 
   return (
     <Surface
@@ -79,6 +88,14 @@ export function ProjectCard({
                   {project.name}
                 </h2>
                 <span className="font-mono text-[11px] text-kumo-subtle">{project.slug}</span>
+                {isCollapsed && projectHitlTotal > 0 && (
+                  <Badge
+                    variant={projectHitlDecisions > 0 ? 'warning' : 'info'}
+                    className="px-1.5 py-0 text-[11px] tabular-nums"
+                  >
+                    {projectHitlTotal} HITL
+                  </Badge>
+                )}
                 {isArchivedProject && (
                   <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
                     Archived

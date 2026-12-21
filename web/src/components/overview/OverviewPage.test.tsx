@@ -150,7 +150,7 @@ describe('OverviewPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads overview without summary metrics, shows calm HITL bar, and keeps archived projects collapsed', async () => {
+  it('loads overview without summary metrics or top-level HITL banner, shows Warnings tab and clear HITL filter, and keeps archived projects collapsed', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(makeOverview())));
 
@@ -159,12 +159,15 @@ describe('OverviewPage', () => {
     expect(await screen.findByText('Project Alpha')).toBeInTheDocument();
     expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Workspace summary' })).not.toBeInTheDocument();
-    const hitlRegion = screen.getByRole('region', { name: 'Human in the Loop' });
-    expect(hitlRegion.querySelector('[data-widget="overview-hitl"]')).toHaveAttribute(
-      'data-tone',
-      'clear'
-    );
-    expect(screen.getByText('No pending decisions or actions')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Human in the Loop' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Needs Alignment' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Warnings' })).toBeInTheDocument();
+
+    const hitlFilterBtn = screen.getByRole('button', { name: /HITL/i });
+    expect(hitlFilterBtn).toHaveAttribute('data-filter', 'hitl');
+    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'clear');
+    expect(hitlFilterBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(within(hitlFilterBtn).getByText('0')).toBeInTheDocument();
     expect(screen.queryByText('Legacy Project')).not.toBeInTheDocument();
 
     const archivedSectionBtn = screen.getByRole('button', { name: /Archived Projects/i });
@@ -175,7 +178,7 @@ describe('OverviewPage', () => {
     expect(screen.getByText('Legacy Project')).toBeInTheDocument();
   });
 
-  it('aggregates cross-project HITL decisions and actions, excludes 100% clean tasks, opens drawer, and toggles collapse', async () => {
+  it('renders inline HITL directly under each task, toggles collapse without opening drawer, and starts collapsed on archived tasks', async () => {
     const user = userEvent.setup();
     const overview = makeOverview();
     overview.projects[0].tasks.push(
@@ -197,68 +200,79 @@ describe('OverviewPage', () => {
         updatedAt: '2026-12-20T09:30:00.000Z'
       },
       {
-        slug: 'ready-task',
+        slug: 'old-gate',
         projectSlug: 'alpha',
-        archived: false,
-        title: 'Finished Migration',
-        path: '/Users/dev/workspace/alpha/tasks/ready-task',
+        archived: true,
+        title: 'Archived Gate',
+        path: '/Users/dev/workspace/alpha/tasks/archived/old-gate',
         files: { req: true, plan: true, progress: true },
         progress: 100,
-        milestones: [{ name: 'Done', done: true }],
-        humanInTheLoop: { decisions: [], actions: [] },
-        checklist: { done: 2, total: 2 },
+        milestones: [],
+        humanInTheLoop: {
+          decisions: ['Old archived decision'],
+          actions: []
+        },
+        checklist: { done: 0, total: 0 },
         warnings: [],
-        updatedAt: '2026-12-20T09:45:00.000Z'
+        updatedAt: '2026-12-10T09:30:00.000Z'
       }
     );
 
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === '/api/overview') {
-        return Promise.resolve(jsonResponse(overview));
-      }
-      if (url.startsWith('/api/task?')) {
-        return Promise.resolve(
-          jsonResponse({
-            ...makeTaskDetail(),
-            task: overview.projects[0].tasks[1]
-          })
-        );
-      }
-      return Promise.resolve(jsonResponse({ error: `Unexpected ${url}` }, 500));
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(overview)));
 
     renderOverviewPage();
 
-    const hitlRegion = await screen.findByRole('region', { name: 'Human in the Loop' });
-    expect(hitlRegion.querySelector('[data-widget="overview-hitl"]')).toHaveAttribute(
-      'data-tone',
-      'warning'
+    const gateInline = await screen.findByRole('region', {
+      name: 'Human in the Loop for Release Gate'
+    });
+    expect(gateInline).toHaveAttribute('data-widget', 'task-inline-hitl');
+    expect(gateInline).toHaveAttribute('data-tone', 'warning');
+    expect(within(gateInline).getByText('Approve canary window')).toBeInTheDocument();
+    expect(within(gateInline).getByText('BUILD_TOKEN')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Setup CI Gates' })
+    ).not.toBeInTheDocument();
+
+    const hitlFilterBtn = screen.getByRole('button', { name: /^HITL\s+1 task$/i });
+    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'warning');
+
+    // Toggle collapse/expand on Release Gate without opening detail drawer
+    const toggleBtn = screen.getByRole('button', {
+      name: 'Collapse 2 Human in the Loop items for Release Gate'
+    });
+    await user.click(toggleBtn);
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Expand 2 Human in the Loop items for Release Gate'
+      })
     );
-    expect(within(hitlRegion).getByText('1 Decision')).toBeInTheDocument();
-    expect(within(hitlRegion).getByText('1 Action')).toBeInTheDocument();
-    expect(within(hitlRegion).getByText('Approve canary window')).toBeInTheDocument();
-    expect(within(hitlRegion).getByText('BUILD_TOKEN')).toBeInTheDocument();
-    expect(within(hitlRegion).queryByText('Ready for Review')).not.toBeInTheDocument();
-    expect(within(hitlRegion).queryByText('Finished Migration')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Human in the Loop for Release Gate' })
+    ).toBeInTheDocument();
 
-    // Clicking a HITL item opens the task detail drawer
-    const decisionBtns = within(hitlRegion).getAllByRole('button', { name: /Release Gate/i });
-    await user.click(decisionBtns[0]);
-    const dialog = await screen.findByRole('dialog', { name: 'Release Gate' });
-    expect(within(dialog).getByText('Approve canary window')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Close drawer (Esc)' }));
+    // Archived task inline HITL starts collapsed and expands on click
+    await user.click(screen.getByRole('button', { name: /Archived tasks/i }));
+    expect(screen.getByText('Archived Gate')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Human in the Loop for Archived Gate' })
+    ).not.toBeInTheDocument();
 
-    // Collapse and re-expand the HITL aggregation panel
-    const toggleBtn = within(hitlRegion).getByRole('button', { name: /Human in the Loop/i });
-    await user.click(toggleBtn);
-    expect(within(hitlRegion).queryByText('Approve canary window')).not.toBeInTheDocument();
-    await user.click(toggleBtn);
-    expect(await within(hitlRegion).findByText('Approve canary window')).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Expand 1 Human in the Loop item for Archived Gate'
+      })
+    );
+    expect(
+      screen.getByRole('region', { name: 'Human in the Loop for Archived Gate' })
+    ).toBeInTheDocument();
   });
 
-  it('uses info tone on overview HITL panel when only actions are pending', async () => {
+  it('uses info tone on inline HITL and quick filter when only actions are pending', async () => {
     const overview = makeOverview();
     overview.projects[0].tasks[0].humanInTheLoop = {
       decisions: [],
@@ -268,13 +282,105 @@ describe('OverviewPage', () => {
 
     renderOverviewPage();
 
-    const hitlRegion = await screen.findByRole('region', { name: 'Human in the Loop' });
-    expect(hitlRegion.querySelector('[data-widget="overview-hitl"]')).toHaveAttribute(
-      'data-tone',
-      'info'
-    );
-    expect(within(hitlRegion).getByText('1 Action')).toBeInTheDocument();
-    expect(within(hitlRegion).getByText('Merge PR #2340')).toBeInTheDocument();
+    const inlineHitl = await screen.findByRole('region', {
+      name: 'Human in the Loop for Setup CI Gates'
+    });
+    expect(inlineHitl).toHaveAttribute('data-tone', 'info');
+    expect(within(inlineHitl).getByText('Merge PR #2340')).toBeInTheDocument();
+
+    const hitlFilterBtn = screen.getByRole('button', { name: /^HITL\s+1 task$/i });
+    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'info');
+  });
+
+  it('filters to only HITL tasks across By Project and By Time views and restores on toggle or reset', async () => {
+    const user = userEvent.setup();
+    const overview = makeOverview();
+    overview.projects[0].tasks.push({
+      slug: 'gate-task',
+      projectSlug: 'alpha',
+      archived: false,
+      title: 'Release Gate',
+      path: '/Users/dev/workspace/alpha/tasks/gate-task',
+      files: { req: true, plan: true, progress: true },
+      progress: 80,
+      milestones: [],
+      humanInTheLoop: {
+        decisions: ['Approve canary window'],
+        actions: []
+      },
+      checklist: { done: 0, total: 0 },
+      warnings: [],
+      updatedAt: '2026-12-20T09:30:00.000Z'
+    });
+    overview.projects.push({
+      slug: 'quiet',
+      name: 'Quiet Project',
+      path: '/Users/dev/workspace/quiet',
+      archived: false,
+      canArchive: true,
+      hasAgentsMd: false,
+      repos: [],
+      docsCount: 0,
+      updatedAt: '2026-12-20T08:00:00.000Z',
+      stats: {
+        activeTasks: 1,
+        archivedTasks: 0,
+        completedTasks: 0,
+        inProgressTasks: 1,
+        notStartedTasks: 0,
+        averageProgress: 30,
+        milestonesDone: 0,
+        milestonesTotal: 0
+      },
+      tasks: [
+        {
+          slug: 'quiet-task',
+          projectSlug: 'quiet',
+          archived: false,
+          title: 'Quiet Task',
+          path: '/Users/dev/workspace/quiet/tasks/quiet-task',
+          files: { req: true, plan: true, progress: true },
+          progress: 30,
+          milestones: [],
+          humanInTheLoop: { decisions: [], actions: [] },
+          checklist: { done: 0, total: 0 },
+          warnings: [],
+          updatedAt: '2026-12-20T08:00:00.000Z'
+        }
+      ]
+    });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(overview)));
+
+    renderOverviewPage();
+    expect(await screen.findByText('Quiet Project')).toBeInTheDocument();
+    expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
+
+    const hitlFilterBtn = screen.getByRole('button', { name: /^HITL\s+1 task$/i });
+    await user.click(hitlFilterBtn);
+    expect(hitlFilterBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Release Gate')).toBeInTheDocument();
+    expect(screen.queryByText('Setup CI Gates')).not.toBeInTheDocument();
+    expect(screen.queryByText('Quiet Project')).not.toBeInTheDocument();
+
+    // Persists filtering when switching to By Time view
+    await user.click(screen.getByRole('tab', { name: /By Time/i }));
+    expect(screen.getByText('Release Gate')).toBeInTheDocument();
+    expect(screen.queryByText('Setup CI Gates')).not.toBeInTheDocument();
+    expect(screen.queryByText('Quiet Task')).not.toBeInTheDocument();
+
+    // Clicking HITL button again restores all tasks
+    await user.click(hitlFilterBtn);
+    expect(hitlFilterBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
+    expect(screen.getByText('Quiet Task')).toBeInTheDocument();
+
+    // Reset button also clears hitlOnly
+    await user.click(hitlFilterBtn);
+    expect(screen.queryByText('Quiet Task')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Reset/i }));
+    expect(hitlFilterBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Quiet Task')).toBeInTheDocument();
   });
 
   it('filters by search query, shows empty state, and resets filters', async () => {

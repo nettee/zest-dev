@@ -17,6 +17,7 @@ export interface ProjectFilterState {
   archive: ArchiveScopeFilter;
   status: TaskStatusFilter;
   sort: TaskSortOption;
+  hitlOnly?: boolean;
 }
 
 export interface FilteredProjectBlock {
@@ -115,10 +116,15 @@ export function filterProjects(
   const query = filters.search.trim().toLowerCase();
   const hasSearch = Boolean(query);
   const hasStatusFilter = filters.status !== 'all';
+  const hasHitlFilter = Boolean(filters.hitlOnly);
+  const hasTaskFilter = hasStatusFilter || hasHitlFilter;
   const selectedProject =
     filters.project && filters.project !== ALL_PROJECTS_VALUE
       ? filters.project
       : '';
+  const includeArchivedForHitl =
+    filters.archive === 'archived' || selectedProject.startsWith('archived:');
+  const matchesHitl = (t: TaskItem) => !hasHitlFilter || hasTaskHitl(t);
 
   const activeBlocks: FilteredProjectBlock[] = [];
   const archivedBlocks: FilteredProjectBlock[] = [];
@@ -136,18 +142,20 @@ export function filterProjects(
                 t =>
                   !t.archived &&
                   matchesStatus(t, filters.status) &&
+                  matchesHitl(t) &&
                   matchesSearch(project, t, query)
               ),
               filters.sort
             );
       const archivedTasks =
-        filters.archive === 'active'
+        filters.archive === 'active' || (hasHitlFilter && !includeArchivedForHitl)
           ? []
           : sortTasks(
               project.tasks.filter(
                 t =>
                   t.archived &&
                   matchesStatus(t, filters.status) &&
+                  matchesHitl(t) &&
                   matchesSearch(project, t, query)
               ),
               filters.sort
@@ -158,11 +166,11 @@ export function filterProjects(
         if (archivedTasks.length === 0) continue;
       } else if (activeTasks.length === 0 && archivedTasks.length === 0) {
         if (hasSearch && !projectMatchesQuery) continue;
-        if (hasStatusFilter) continue;
+        if (hasTaskFilter) continue;
       }
 
       const forceExpand =
-        hasSearch || hasStatusFilter || filters.archive === 'archived';
+        hasSearch || hasTaskFilter || filters.archive === 'archived';
       activeBlocks.push({
         key,
         project,
@@ -172,13 +180,14 @@ export function filterProjects(
         forceExpandArchivedTasks: forceExpand
       });
     } else {
-      if (filters.archive === 'active') continue;
+      if (filters.archive === 'active' || (hasHitlFilter && !includeArchivedForHitl)) continue;
 
       const activeTasks = sortTasks(
         project.tasks.filter(
           t =>
             !t.archived &&
             matchesStatus(t, filters.status) &&
+            matchesHitl(t) &&
             matchesSearch(project, t, query)
         ),
         filters.sort
@@ -188,6 +197,7 @@ export function filterProjects(
           t =>
             t.archived &&
             matchesStatus(t, filters.status) &&
+            matchesHitl(t) &&
             matchesSearch(project, t, query)
         ),
         filters.sort
@@ -197,7 +207,7 @@ export function filterProjects(
 
       if (!hasMatchingTasks) {
         if (hasSearch && !projectMatchesQuery) continue;
-        if (hasStatusFilter) continue;
+        if (hasTaskFilter) continue;
       }
 
       archivedBlocks.push({
@@ -207,10 +217,10 @@ export function filterProjects(
         archivedTasks,
         forceExpandCard:
           (hasSearch && hasMatchingTasks) ||
-          hasStatusFilter ||
+          hasTaskFilter ||
           selectedProject === key,
         forceExpandArchivedTasks:
-          filters.archive === 'archived' || hasSearch || hasStatusFilter
+          filters.archive === 'archived' || hasSearch || hasTaskFilter
       });
     }
   }
@@ -219,6 +229,7 @@ export function filterProjects(
     filters.archive === 'archived' ||
     hasSearch ||
     hasStatusFilter ||
+    (hasHitlFilter && includeArchivedForHitl) ||
     selectedProject.startsWith('archived:');
 
   return {
@@ -430,10 +441,14 @@ export function filterTasksTimeline(
   const query = filters.search.trim().toLowerCase();
   const hasSearch = Boolean(query);
   const hasStatusFilter = filters.status !== 'all';
+  const hasHitlFilter = Boolean(filters.hitlOnly);
+  const hasTaskFilter = hasStatusFilter || hasHitlFilter;
   const selectedProject =
     filters.project && filters.project !== ALL_PROJECTS_VALUE
       ? filters.project
       : '';
+  const includeArchivedForHitl =
+    filters.archive === 'archived' || selectedProject.startsWith('archived:');
 
   const primaryEntries: FlatTaskEntry[] = [];
   const archivedEntries: FlatTaskEntry[] = [];
@@ -444,9 +459,12 @@ export function filterTasksTimeline(
 
     for (const task of project.tasks) {
       if (!matchesStatus(task, filters.status)) continue;
+      if (hasHitlFilter && !hasTaskHitl(task)) continue;
       if (!matchesSearch(project, task, query)) continue;
 
       const effectivelyArchived = Boolean(task.archived || project.archived);
+      if (hasHitlFilter && !includeArchivedForHitl && effectivelyArchived) continue;
+
       const entry: FlatTaskEntry = {
         key: `${pKey}:${task.archived ? 'archived' : 'active'}:${task.slug}`,
         project,
@@ -469,7 +487,7 @@ export function filterTasksTimeline(
   }
 
   const forceExpandPrimary =
-    hasSearch || hasStatusFilter || filters.archive === 'archived';
+    hasSearch || hasTaskFilter || filters.archive === 'archived';
   const activeGroups = buildTimeGroups(
     primaryEntries,
     filters.sort,
@@ -483,7 +501,10 @@ export function filterTasksTimeline(
   const archivedTaskCount =
     filters.archive === 'all' ? archivedEntries.length : 0;
   const autoExpandArchivedSection =
-    hasSearch || hasStatusFilter || selectedProject.startsWith('archived:');
+    hasSearch ||
+    hasStatusFilter ||
+    (hasHitlFilter && includeArchivedForHitl) ||
+    selectedProject.startsWith('archived:');
 
   return {
     activeGroups,
@@ -494,94 +515,68 @@ export function filterTasksTimeline(
   };
 }
 
-export interface OverviewHitlItem {
-  key: string;
-  project: ProjectItem;
-  task: TaskItem;
-  text: string;
-}
-
-export interface OverviewHitlSummary {
-  decisions: OverviewHitlItem[];
-  actions: OverviewHitlItem[];
-  hiddenByArchiveScope: boolean;
+export interface HitlFilterSummary {
+  taskCount: number;
+  decisionCount: number;
+  actionCount: number;
   totalCount: number;
 }
 
-export function collectOverviewHitl(
+export function countTaskHitl(task: TaskItem): {
+  decisions: number;
+  actions: number;
+  total: number;
+} {
+  const decisions = task.humanInTheLoop?.decisions?.length ?? 0;
+  const actions = task.humanInTheLoop?.actions?.length ?? 0;
+  return { decisions, actions, total: decisions + actions };
+}
+
+export function hasTaskHitl(task: TaskItem): boolean {
+  return countTaskHitl(task).total > 0;
+}
+
+export function summarizeHitlTasks(
   projects: ProjectItem[],
-  filters: Pick<ProjectFilterState, 'search' | 'project' | 'archive'>
-): OverviewHitlSummary {
+  filters: Pick<ProjectFilterState, 'search' | 'project' | 'archive' | 'status'>
+): HitlFilterSummary {
   const selectedProject =
     filters.project && filters.project !== ALL_PROJECTS_VALUE
       ? filters.project
       : '';
-
-  if (
-    filters.archive === 'archived' ||
-    (selectedProject && selectedProject.startsWith('archived:'))
-  ) {
-    return {
-      decisions: [],
-      actions: [],
-      hiddenByArchiveScope: true,
-      totalCount: 0
-    };
-  }
-
+  const includeArchivedHitl =
+    filters.archive === 'archived' || selectedProject.startsWith('archived:');
   const query = filters.search.trim().toLowerCase();
-  const candidates: Array<{ project: ProjectItem; task: TaskItem }> = [];
+
+  let taskCount = 0;
+  let decisionCount = 0;
+  let actionCount = 0;
 
   for (const project of projects) {
-    if (project.archived) continue;
     const pKey = projectKey(project);
     if (selectedProject && pKey !== selectedProject) continue;
 
     for (const task of project.tasks) {
-      if (task.archived) continue;
+      const effectivelyArchived = Boolean(task.archived || project.archived);
+      if (filters.archive === 'active' && effectivelyArchived) continue;
+      if (filters.archive === 'archived' && !effectivelyArchived) continue;
+      if (filters.archive === 'all' && !includeArchivedHitl && effectivelyArchived) continue;
+      if (!matchesStatus(task, filters.status)) continue;
       if (!matchesSearch(project, task, query)) continue;
-      candidates.push({ project, task });
+
+      const counts = countTaskHitl(task);
+      if (counts.total === 0) continue;
+
+      taskCount += 1;
+      decisionCount += counts.decisions;
+      actionCount += counts.actions;
     }
   }
 
-  candidates.sort((a, b) => {
-    const timeDiff = timeMs(b.task.updatedAt) - timeMs(a.task.updatedAt);
-    if (timeDiff !== 0) return timeDiff;
-    const projectDiff = a.project.slug.localeCompare(b.project.slug);
-    if (projectDiff !== 0) return projectDiff;
-    return a.task.slug.localeCompare(b.task.slug);
-  });
-
-  const decisions: OverviewHitlItem[] = [];
-  const actions: OverviewHitlItem[] = [];
-
-  for (const { project, task } of candidates) {
-    const taskDecisions = task.humanInTheLoop?.decisions ?? [];
-    const taskActions = task.humanInTheLoop?.actions ?? [];
-
-    taskDecisions.forEach((text, index) => {
-      decisions.push({
-        key: `d:${project.slug}:${task.slug}:${index}`,
-        project,
-        task,
-        text
-      });
-    });
-
-    taskActions.forEach((text, index) => {
-      actions.push({
-        key: `a:${project.slug}:${task.slug}:${index}`,
-        project,
-        task,
-        text
-      });
-    });
-  }
-
   return {
-    decisions,
-    actions,
-    hiddenByArchiveScope: false,
-    totalCount: decisions.length + actions.length
+    taskCount,
+    decisionCount,
+    actionCount,
+    totalCount: decisionCount + actionCount
   };
 }
