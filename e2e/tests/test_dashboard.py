@@ -345,11 +345,11 @@ def test_dashboard_rejects_invalid_toml_config(cli, tmp_path):
     assert "Invalid dashboard.roots" in err
 
 
-def _request(base, route, body=None, *, method=None, status=200):
+def _request(base, route, body=None, *, method=None, status=200, headers=None):
     if body is not None and not isinstance(body, bytes):
         body = json.dumps(body).encode()
     req = urllib.request.Request(
-        base + route, data=body, method=method, headers={"Content-Type": "application/json"}
+        base + route, data=body, method=method, headers={"Content-Type": "application/json", **(headers or {})}
     )
     try:
         response = urllib.request.urlopen(req, timeout=5)
@@ -361,6 +361,21 @@ def _request(base, route, body=None, *, method=None, status=200):
         if raw and response.headers.get_content_type() == "application/json":
             return json.loads(raw)
         return raw
+
+
+def test_dashboard_proxy_origins(cli, tmp_path):
+    ws = tmp_path / "workspace"
+    _write_file(ws / "alpha/tasks/item/req.md", "# Item")
+    body = {"type": "task", "project": "alpha", "task": "item"}
+    host = "dashboard.example:4177"
+    with _dashboard_server(cli, ws) as base:
+        for origin in ["https://other.example:4177", "https://dashboard.example", "null"]:
+            _request(base, "/api/archive", body, status=403,
+                     headers={"Host": host, "Origin": origin, "X-Forwarded-Host": "other.example:4177"})
+        for scheme in ["https", "http"]:
+            headers = {"Host": host, "Origin": f"{scheme}://{host}"}
+            _request(base, "/api/archive", body, headers=headers)
+            _request(base, "/api/unarchive", body, headers=headers)
 
 
 def test_dashboard_archived_projects_and_duplicate_slugs(cli, tmp_path):
