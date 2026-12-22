@@ -93,7 +93,7 @@ File ownership under `routines/<slug>/`:
 
 - **`req.md`**: Confirmed intent, scope, trigger sources, and guardrails.
 - **`sop.md`**: Living runbook, commands, triage rules, and lessons learned.
-- **`status.md`**: Live status board (summary, core KPIs, HITL items, and current H2 sections). Put bulky per-run ledgers in `runs/YYYY-MM-DD.md` and link to them; nested `.md` files under `runs/` open directly in the dashboard's **Reference & Run Logs** card.
+- **`status.md`**: Live status board (core KPIs, HITL items, and current H2 sections). Put bulky per-run ledgers in `runs/YYYY-MM-DD.md` and link to them; nested `.md` files under `runs/` open directly in the dashboard's **Reference & Run Logs** card.
 
 Do not use `progress` (0–100), `milestones` (`🏁 M`), `gates` (`🚦 G`), `P1`/`P2`/`P3` delivery phases, or forced checkboxes in routines.
 
@@ -104,7 +104,6 @@ Do not use `progress` (0–100), `milestones` (`🏁 M`), `gates` (`🚦 G`), `P
 status: active
 schedule: "Every 4h"
 last_run: "2026-12-21T16:58:00+08:00"
-summary: "Primary lane latency down 62.5%; 2 P1 items remain—decide whether to continue or wind down."
 metrics:
   - label: "AMR Lane P50"
     value: "104.6s"
@@ -133,7 +132,6 @@ Frontmatter fields (all optional):
 - `status`: `active` (default) or `paused`.
 - `schedule`: Human-readable cadence (e.g., `"Daily 09:00 BJT"`, `"Manual"`).
 - `last_run`: ISO timestamp or short label for the latest execution.
-- `summary`: One-line takeaway answering "are we healthy, and what matters right now?"
 - `metrics`: Strictly **2–4 core KPIs** (max 5; never bloat). Each item: `{ label, value, target?, delta?, tone? }`, where `tone` is `ok`, `warn`, `danger`, `info`, or `neutral`. Use for the few numbers that drive decisions; keep full breakdowns in the body.
 - `human_in_the_loop`: Same `decisions` / `actions` contract as tasks (`H1`, `H2`, … without renumbering). Prefer multi-line block scalars (`- |`) with headline, evidence, options, recommendation, and links.
 

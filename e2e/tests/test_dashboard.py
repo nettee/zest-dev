@@ -820,7 +820,7 @@ metrics:
     assert r_main["status"] == "active"
     assert r_main["schedule"] == "Daily 09:00 BJT"
     assert r_main["lastRun"] == "2026-12-21T09:00:00.000Z"
-    assert r_main["summary"] == "1 escalation pending; queue stable."
+    assert "summary" not in r_main
     assert r_main["metrics"] == [
         {"label": "Pending HITL", "value": "1", "tone": "warn"},
         {
@@ -844,7 +844,7 @@ metrics:
     assert 'Invalid frontmatter "status" (expected "active" or "paused")' in r_bad["warnings"]
     assert 'Frontmatter "schedule" must be a non-empty string' in r_bad["warnings"]
     assert 'Frontmatter "last_run" must be a string or timestamp' in r_bad["warnings"]
-    assert 'Frontmatter "summary" must be a non-empty string' in r_bad["warnings"]
+    assert not any("summary" in w.lower() for w in r_bad["warnings"])
     assert "Some metrics entries are invalid" in r_bad["warnings"]
     assert (
         "Some metrics entries have an invalid tone (expected ok, warn, danger, info, or neutral)"

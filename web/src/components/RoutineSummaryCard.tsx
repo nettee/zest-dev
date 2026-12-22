@@ -2,8 +2,7 @@ import { Badge } from '@cloudflare/kumo/components/badge';
 import { Surface } from '@cloudflare/kumo/components/surface';
 import { ArrowsClockwiseIcon, CalendarBlankIcon, ClockIcon } from '@phosphor-icons/react';
 import { formatDateTime } from '../lib/format';
-import type { DocumentTabKey, RoutineItem, RoutineMetricTone } from '../types/dashboard';
-import { InlineMarkdown } from './MarkdownView';
+import type { RoutineItem, RoutineMetricTone } from '../types/dashboard';
 
 function formatLastRun(lastRun: string): string {
   if (/^\d{4}-\d{2}-\d{2}/.test(lastRun)) {
@@ -47,13 +46,9 @@ function metricsGridClass(count: number): string {
 }
 
 export function RoutineSummaryCard({
-  routine,
-  onOpenDocTab,
-  onOpenArtifact
+  routine
 }: {
   routine: RoutineItem;
-  onOpenDocTab?: (tab: DocumentTabKey) => void;
-  onOpenArtifact?: (relativePath: string) => void;
 }) {
   const isPaused = routine.status === 'paused';
   const doneCount = routine.checklist.done;
@@ -121,19 +116,6 @@ export function RoutineSummaryCard({
           </div>
         )}
       </div>
-
-      {routine.summary && (
-        <div className="border-t border-kumo-hairline px-4 py-2.5 sm:px-5">
-          <p className="m-0 text-[13px] leading-relaxed text-kumo-default">
-            <InlineMarkdown
-              text={routine.summary}
-              className="zest-inline-md"
-              onOpenDocTab={onOpenDocTab}
-              onOpenArtifact={onOpenArtifact}
-            />
-          </p>
-        </div>
-      )}
 
       {hasMetrics && (
         <div
