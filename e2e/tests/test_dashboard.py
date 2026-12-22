@@ -707,6 +707,16 @@ def test_dashboard_routines_scanning_api_artifact_and_archive(cli, tmp_path):
 status: active
 schedule: "Daily 09:00 BJT"
 last_run: 2026-12-21T09:00:00Z
+summary: "1 escalation pending; queue stable."
+metrics:
+  - label: "Pending HITL"
+    value: 1
+    tone: "warn"
+  - label: "Closed Today"
+    value: "14"
+    target: ">=10"
+    delta: "+4"
+    tone: "ok"
 human_in_the_loop:
   decisions:
     - |
@@ -735,7 +745,29 @@ human_in_the_loop:
     _write_file(bad_dir / "req.md", "# Bad Routine\n")
     _write_file(
         bad_dir / "status.md",
-        "---\nstatus: weird\nschedule: ''\nlast_run: 123\n---\n# Bad Routine\n",
+        """---
+status: weird
+schedule: ''
+last_run: 123
+summary: 99
+metrics:
+  - label: "M1"
+    value: "1"
+    tone: "bogus"
+  - label: "M2"
+    value: "2"
+  - label: "M3"
+    value: "3"
+  - label: "M4"
+    value: "4"
+  - label: "M5"
+    value: "5"
+  - label: "M6"
+    value: "6"
+  - bad: true
+---
+# Bad Routine
+""",
     )
 
     # Routine with same slug as a task (disambiguation check)
@@ -773,6 +805,17 @@ human_in_the_loop:
     assert r_main["status"] == "active"
     assert r_main["schedule"] == "Daily 09:00 BJT"
     assert r_main["lastRun"] == "2026-12-21T09:00:00.000Z"
+    assert r_main["summary"] == "1 escalation pending; queue stable."
+    assert r_main["metrics"] == [
+        {"label": "Pending HITL", "value": "1", "tone": "warn"},
+        {
+            "label": "Closed Today",
+            "value": "14",
+            "target": ">=10",
+            "delta": "+4",
+            "tone": "ok",
+        },
+    ]
     assert r_main["progress"] is None
     assert r_main["milestones"] == []
     assert r_main["checklist"] == {"done": 1, "total": 2}
@@ -786,6 +829,16 @@ human_in_the_loop:
     assert 'Invalid frontmatter "status" (expected "active" or "paused")' in r_bad["warnings"]
     assert 'Frontmatter "schedule" must be a non-empty string' in r_bad["warnings"]
     assert 'Frontmatter "last_run" must be a string or timestamp' in r_bad["warnings"]
+    assert 'Frontmatter "summary" must be a non-empty string' in r_bad["warnings"]
+    assert "Some metrics entries are invalid" in r_bad["warnings"]
+    assert (
+        "Some metrics entries have an invalid tone (expected ok, warn, danger, info, or neutral)"
+        in r_bad["warnings"]
+    )
+    assert (
+        'Frontmatter "metrics" has more than 5 items; keep only core metrics'
+        in r_bad["warnings"]
+    )
 
     outside = tmp_path / "secret.md"
     _write_file(outside, "# Secret\n")
@@ -806,6 +859,8 @@ human_in_the_loop:
         assert "status.md" not in artifact_names
         assert "pilot-run-2026-12-21.md" in artifact_names
         assert "runs" in artifact_names
+        runs_entry = next(a for a in detail["artifacts"] if a["name"] == "runs")
+        assert runs_entry["children"] == [{"name": "runs/2026-12-21.md", "type": "file"}]
 
         # Valid artifact reads (top-level and nested)
         top = _request(

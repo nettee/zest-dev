@@ -249,6 +249,22 @@ describe('OverviewPage', () => {
     expect(within(gateInline).getByText('BUILD_TOKEN')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
+    // Filter inline HITL between Needs Action, Needs Decision, and All
+    await user.click(within(gateInline).getByRole('button', { name: /^Needs Action\s+1$/i }));
+    expect(gateInline).toHaveAttribute('data-tone', 'info');
+    expect(within(gateInline).queryByText('Approve canary window')).not.toBeInTheDocument();
+    expect(within(gateInline).getByText('BUILD_TOKEN')).toBeInTheDocument();
+
+    await user.click(within(gateInline).getByRole('button', { name: /^Needs Decision\s+1$/i }));
+    expect(gateInline).toHaveAttribute('data-tone', 'warning');
+    expect(within(gateInline).getByText('Approve canary window')).toBeInTheDocument();
+    expect(within(gateInline).queryByText('BUILD_TOKEN')).not.toBeInTheDocument();
+
+    await user.click(within(gateInline).getByRole('button', { name: /^All\s+2$/i }));
+    expect(gateInline).toHaveAttribute('data-tone', 'warning');
+    expect(within(gateInline).getByText('Approve canary window')).toBeInTheDocument();
+    expect(within(gateInline).getByText('BUILD_TOKEN')).toBeInTheDocument();
+
     await user.click(
       screen.getByRole('button', {
         name: 'Collapse 2 Human in the Loop items for Release Gate'
@@ -628,6 +644,11 @@ describe('OverviewPage', () => {
       status: 'active' as const,
       schedule: 'Daily 09:00',
       lastRun: '2026-12-20T09:00:00.000Z',
+      summary: '1 escalation awaiting review.',
+      metrics: [
+        { label: 'Pending HITL', value: '1', tone: 'warn' as const },
+        { label: 'Closed Today', value: '5', tone: 'ok' as const }
+      ],
       progress: null,
       milestones: [],
       humanInTheLoop: {
@@ -673,7 +694,9 @@ describe('OverviewPage', () => {
     expect(await screen.findByText('Feedback Triage')).toBeInTheDocument();
     expect(screen.getByText('Routine')).toBeInTheDocument();
     expect(screen.getByText('Task')).toBeInTheDocument();
-    expect(screen.getAllByText('2 open').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('1 escalation awaiting review.')).toBeInTheDocument();
+    expect(screen.getByText('Pending HITL:')).toBeInTheDocument();
+    expect(screen.getByText('Closed Today:')).toBeInTheDocument();
     expect(screen.getByText('1 task · 1 routine')).toBeInTheDocument();
 
     // Routine inline HITL starts collapsed; expanding reveals headline while details stay collapsed
@@ -702,13 +725,13 @@ describe('OverviewPage', () => {
     await user.click(hitlFilterBtn);
     expect(screen.queryByText(/Escalate OPEND-8045/)).not.toBeInTheDocument();
 
-    // Open routine detail drawer and verify sop.md tab
+    // Open routine detail drawer and verify Reference & Run Logs shows sop.md without status.md
     await user.click(screen.getByText('Feedback Triage'));
     const dialog = await screen.findByRole('dialog', { name: 'Feedback Triage' });
     expect(within(dialog).getAllByText('Routine').length).toBeGreaterThanOrEqual(1);
-    await user.click(within(dialog).getByRole('button', { name: /Documents/i }));
-    expect(await within(dialog).findByRole('tab', { name: 'status.md' })).toBeInTheDocument();
-    expect(within(dialog).getByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Reference & Run Logs/i }));
+    expect(within(dialog).queryByRole('tab', { name: 'status.md' })).not.toBeInTheDocument();
+    expect(await within(dialog).findByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Routine actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Archive routine' }));

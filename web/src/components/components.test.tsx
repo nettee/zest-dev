@@ -200,6 +200,24 @@ describe('MarkdownView', () => {
     expect(localRef).toHaveAttribute('title', './baseline.md');
     expect(screen.queryByRole('link', { name: 'baseline.md' })).not.toBeInTheDocument();
   });
+
+  it('renders <br> inside table cells and nested unordered lists', () => {
+    const md = [
+      '| Stage | Timing |',
+      '| --- | --- |',
+      '| RDS | `migrate`: 2s<br>`provision`: 4s |',
+      '',
+      '- [ ] Parent item',
+      '  - Nested detail',
+      '    - Deep detail'
+    ].join('\n');
+
+    const { container } = render(<MarkdownView content={md} />);
+    expect(container.querySelector('td br')).toBeInTheDocument();
+    expect(container.querySelector('ul ul ul')).toBeInTheDocument();
+    expect(screen.getByText('Nested detail')).toBeInTheDocument();
+    expect(screen.getByText('Deep detail')).toBeInTheDocument();
+  });
 });
 
 describe('ProgressMilestonesCard', () => {
@@ -264,8 +282,12 @@ describe('HumanInTheLoopCard', () => {
       'data-tone',
       'warning'
     );
-    expect(screen.getByText('1 Decision')).toBeInTheDocument();
-    expect(screen.getByText('1 Action')).toBeInTheDocument();
+    const allFilter = screen.getByRole('button', { name: /^All\s+2$/i });
+    const decisionFilter = screen.getByRole('button', { name: /^Needs Decision\s+1$/i });
+    const actionFilter = screen.getByRole('button', { name: /^Needs Action\s+1$/i });
+    expect(allFilter).toHaveAttribute('aria-pressed', 'true');
+    expect(decisionFilter).toHaveAttribute('aria-pressed', 'false');
+    expect(actionFilter).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Needs Action' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'PR #2094' })).toHaveAttribute(
@@ -283,7 +305,74 @@ describe('HumanInTheLoopCard', () => {
     expect(await screen.findByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
   });
 
-  it('renders only the non-empty section with action-only info tone', () => {
+  it('filters between Decisions, Actions, and All, auto-expands on filter click, and degrades cleanly when a category clears', async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(
+      <HumanInTheLoopCard
+        humanInTheLoop={{
+          decisions: ['Choose alert threshold.'],
+          actions: ['Approve APE proposal.']
+        }}
+      />
+    );
+
+    const card = container.querySelector('[data-widget="human-in-the-loop"]');
+    const allFilter = screen.getByRole('button', { name: /^All\s+2$/i });
+    const decisionFilter = screen.getByRole('button', { name: /^Needs Decision\s+1$/i });
+    const actionFilter = screen.getByRole('button', { name: /^Needs Action\s+1$/i });
+
+    await user.click(actionFilter);
+    expect(actionFilter).toHaveAttribute('aria-pressed', 'true');
+    expect(decisionFilter).toHaveAttribute('aria-pressed', 'false');
+    expect(allFilter).toHaveAttribute('aria-pressed', 'false');
+    expect(card).toHaveAttribute('data-tone', 'info');
+    expect(screen.queryByRole('heading', { name: 'Needs Decision' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Choose alert threshold.')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Needs Action' })).toBeInTheDocument();
+    expect(screen.getByText('Approve APE proposal.')).toBeInTheDocument();
+
+    await user.click(decisionFilter);
+    expect(decisionFilter).toHaveAttribute('aria-pressed', 'true');
+    expect(card).toHaveAttribute('data-tone', 'warning');
+    expect(screen.queryByRole('heading', { name: 'Needs Action' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Approve APE proposal.')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
+    expect(screen.getByText('Choose alert threshold.')).toBeInTheDocument();
+
+    await user.click(allFilter);
+    expect(allFilter).toHaveAttribute('aria-pressed', 'true');
+    expect(card).toHaveAttribute('data-tone', 'warning');
+    expect(screen.getByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Needs Action' })).toBeInTheDocument();
+
+    // Collapse card, then click Needs Action -> auto-expands showing only Needs Action
+    await user.click(screen.getByRole('button', { name: 'Collapse section' }));
+    expect(screen.queryByRole('heading', { name: 'Needs Action' })).not.toBeInTheDocument();
+
+    await user.click(actionFilter);
+    expect(await screen.findByRole('heading', { name: 'Needs Action' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Needs Decision' })).not.toBeInTheDocument();
+
+    // Filter to Needs Decision, then simulate live refresh removing all decisions
+    await user.click(decisionFilter);
+    expect(screen.getByRole('heading', { name: 'Needs Decision' })).toBeInTheDocument();
+
+    rerender(
+      <HumanInTheLoopCard
+        humanInTheLoop={{
+          decisions: [],
+          actions: ['Approve APE proposal.']
+        }}
+      />
+    );
+    expect(container.querySelector('[data-widget="hitl-filter"]')).not.toBeInTheDocument();
+    expect(screen.getByText('1 Action')).toBeInTheDocument();
+    expect(card).toHaveAttribute('data-tone', 'info');
+    expect(screen.getByRole('heading', { name: 'Needs Action' })).toBeInTheDocument();
+    expect(screen.getByText('Approve APE proposal.')).toBeInTheDocument();
+  });
+
+  it('renders only the non-empty section with action-only info tone and hides filter bar', () => {
     const { rerender, container } = render(
       <HumanInTheLoopCard
         humanInTheLoop={{
@@ -297,6 +386,7 @@ describe('HumanInTheLoopCard', () => {
       'data-tone',
       'warning'
     );
+    expect(container.querySelector('[data-widget="hitl-filter"]')).not.toBeInTheDocument();
     expect(screen.getByText('1 Decision')).toBeInTheDocument();
     expect(screen.queryByText('Needs Action')).not.toBeInTheDocument();
     expect(screen.getByText('Pick rollout window.')).toBeInTheDocument();
@@ -314,6 +404,7 @@ describe('HumanInTheLoopCard', () => {
       'data-tone',
       'info'
     );
+    expect(container.querySelector('[data-widget="hitl-filter"]')).not.toBeInTheDocument();
     expect(screen.getByText('1 Action')).toBeInTheDocument();
     expect(screen.queryByText('Needs Decision')).not.toBeInTheDocument();
     expect(screen.getByText('Merge PR #2340.')).toBeInTheDocument();
@@ -484,11 +575,11 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
     expect(await screen.findByRole('tab', { name: 'plan.md' })).toBeInTheDocument();
   });
 
-  it('renders RoutineSummaryCard, stacked multi-line HITL, collapsed completed checklist groups, sop.md, and artifact preview', async () => {
+  it('renders RoutineSummaryCard, stacked multi-line HITL, independent status cards, sop.md/req.md reference card, and run log preview', async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(
-        JSON.stringify({ path: 'pilot-run.md', content: '# Pilot Ledger\n\nAll 26 checked.' }),
+        JSON.stringify({ path: 'runs/2026-12-21.md', content: '# Run Ledger\n\nAll 26 checked.' }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       )
     );
@@ -517,11 +608,16 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
               status: 'active',
               schedule: 'Daily 09:00 BJT',
               lastRun: '2026-12-21T08:58:00.000Z',
+              summary: 'Queue healthy; 1 decision waiting for sign-off.',
+              metrics: [
+                { label: 'AMR Lane P50', value: '104.6s', target: '<100s', delta: '-62.5%', tone: 'ok' },
+                { label: 'Pending HITL', value: '1', tone: 'warn' }
+              ],
               progress: null,
               milestones: [],
               humanInTheLoop: {
                 decisions: [
-                  '**H2** OPEND-8045\n- **Evidence**: Trace 66a2\n- See [pilot-run.md](pilot-run.md)'
+                  '**H2** OPEND-8045\n- **Evidence**: Trace 66a2\n- See [2026-12-21.md](runs/2026-12-21.md)'
                 ],
                 actions: ['**H6** Merge PR #2356']
               },
@@ -531,21 +627,30 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
             },
             documents: {
               status: [
+                '# User Feedback Triage',
+                '',
+                '[req.md](req.md) · [sop.md](sop.md)',
+                '',
                 '## Open Items',
-                '- [ ] Follow up OPEND-8045',
-                '  - Detail line for operator',
-                '  Continued description stays attached',
-                '- [ ] 🏁 Ignore milestone styling in routine',
+                '| Ticket | State |',
+                '| --- | --- |',
+                '| OPEND-8045 | Follow up |',
                 '',
                 '## Recently Resolved',
-                '- [x] OPEND-8091 closed'
+                '- OPEND-8091 closed',
+                '',
+                '## Changelog',
+                '- 2026-12-21 pilot completed'
               ].join('\n'),
               sop: '# SOP Runbook\n\nCheck Loki first.',
               req: '# Routine Goal'
             },
-            artifacts: [{ name: 'pilot-run.md', type: 'file' }]
+            artifacts: [
+              { name: 'pilot-run.md', type: 'file' },
+              { name: 'runs', type: 'directory', children: [{ name: 'runs/2026-12-21.md', type: 'file' }] }
+            ]
           }}
-          activeDocTab="progress"
+          activeDocTab="sop"
           onDocTabChange={vi.fn()}
         />
       );
@@ -555,27 +660,46 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
       );
       expect(widgets).toEqual([
         'routine-summary',
+        'routine-metrics',
         'human-in-the-loop',
-        'checklist',
+        'hitl-filter',
+        'routine-status',
+        'routine-status-prelude',
+        'routine-status-section',
+        'routine-status-section',
+        'routine-status-section',
         'documents'
       ]);
       expect(screen.getByText('Daily 09:00 BJT')).toBeInTheDocument();
+      expect(screen.getByText('Queue healthy; 1 decision waiting for sign-off.')).toBeInTheDocument();
+      expect(screen.getByText('104.6s')).toBeInTheDocument();
+      expect(screen.getByText('-62.5%')).toBeInTheDocument();
+      expect(screen.getByText('Target <100s')).toBeInTheDocument();
+      expect(screen.queryByText('1 open')).not.toBeInTheDocument();
       expect(screen.getByText('Evidence')).toBeInTheDocument();
-      expect(screen.getByText('Follow up OPEND-8045')).toBeInTheDocument();
-      expect(screen.getByText('Continued description stays attached')).toBeInTheDocument();
-      // Completed group collapsed by default in routine view
+      expect(screen.getByRole('cell', { name: 'OPEND-8045' })).toBeInTheDocument();
+      // Completed and history sections start collapsed by default
       expect(screen.queryByText('OPEND-8091 closed')).not.toBeInTheDocument();
+      expect(screen.queryByText('2026-12-21 pilot completed')).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /Recently Resolved/i }));
       expect(await screen.findByText('OPEND-8091 closed')).toBeInTheDocument();
 
-      // Clicking artifact link inside HITL expands Documents and previews artifact
-      await user.click(screen.getByRole('button', { name: 'pilot-run.md' }));
-      expect(await screen.findByText('Pilot Ledger')).toBeInTheDocument();
-      expect(screen.getByRole('tab', { name: 'status.md' })).toBeInTheDocument();
+      // Clicking nested run log link inside HITL expands Reference & Run Logs and previews artifact
+      await user.click(screen.getByRole('button', { name: '2026-12-21.md' }));
+      expect(await screen.findByText('Run Ledger')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Reference & Run Logs/i })).toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'status.md' })).not.toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: 'req.md' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Run Logs' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'pilot-run.md' })).toBeInTheDocument();
       expect(fetchMock).toHaveBeenCalledWith(
         expect.stringContaining('/api/artifact?kind=routine&project=model-router&slug=user-feedback-triage'),
+        { cache: 'no-store' }
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('path=runs%2F2026-12-21.md'),
         { cache: 'no-store' }
       );
     } finally {
@@ -583,7 +707,7 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
     }
   });
 
-  it('renders RoutineSummaryCard paused state cleanly', () => {
+  it('renders RoutineSummaryCard paused state and legacy open/done counts when metrics are absent', () => {
     render(
       <RoutineSummaryCard
         routine={{
@@ -597,10 +721,12 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
           status: 'paused',
           schedule: null,
           lastRun: null,
+          summary: null,
+          metrics: [],
           progress: null,
           milestones: [],
           humanInTheLoop: { decisions: [], actions: [] },
-          checklist: { done: 0, total: 0 },
+          checklist: { done: 1, total: 3 },
           warnings: [],
           updatedAt: null
         }}
@@ -608,5 +734,7 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
     );
     expect(screen.getByText('Paused')).toBeInTheDocument();
     expect(screen.getByText('Routine')).toBeInTheDocument();
+    expect(screen.getByText('2 open')).toBeInTheDocument();
+    expect(screen.getByText('1 done')).toBeInTheDocument();
   });
 });

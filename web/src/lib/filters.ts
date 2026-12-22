@@ -86,7 +86,12 @@ export function matchesSearch(
           item.slug,
           item.title,
           ...(isRoutineItem(item)
-            ? [item.status, item.schedule ?? '']
+            ? [
+                item.status,
+                item.schedule ?? '',
+                item.summary ?? '',
+                ...(item.metrics ?? []).flatMap(m => [m.label, m.value])
+              ]
             : (item.milestones || []).map(m => m.name)),
           ...(item.humanInTheLoop?.decisions || []),
           ...(item.humanInTheLoop?.actions || [])

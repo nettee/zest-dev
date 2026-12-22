@@ -23,6 +23,16 @@ export type WorkItemKind = 'task' | 'routine';
 
 export type RoutineStatus = 'active' | 'paused';
 
+export type RoutineMetricTone = 'ok' | 'warn' | 'danger' | 'info' | 'neutral';
+
+export interface RoutineMetric {
+  label: string;
+  value: string;
+  target?: string;
+  delta?: string;
+  tone?: RoutineMetricTone;
+}
+
 export interface RoutineFiles {
   req: boolean;
   sop: boolean;
@@ -56,6 +66,8 @@ export interface RoutineItem {
   status: RoutineStatus;
   schedule: string | null;
   lastRun: string | null;
+  summary?: string | null;
+  metrics?: RoutineMetric[];
   progress: null;
   milestones: Milestone[];
   humanInTheLoop: HumanInTheLoop;
@@ -131,6 +143,7 @@ export interface TaskDocuments {
 export interface TaskArtifact {
   name: string;
   type: 'file' | 'directory';
+  children?: TaskArtifact[];
 }
 
 export interface TaskDetailResponse {
