@@ -234,6 +234,8 @@ export interface DetailRoute {
   projectArchived: boolean;
 }
 
+export type WorkItemKindFilter = 'all' | WorkItemKind;
+
 export type ArchiveScopeFilter = 'all' | 'active' | 'archived';
 
 export type TaskStatusFilter =

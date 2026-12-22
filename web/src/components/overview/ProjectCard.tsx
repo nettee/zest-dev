@@ -46,6 +46,8 @@ export function ProjectCard({
   const archivedRoutines = stats.archivedRoutines ?? 0;
   const archivedTotal = stats.archivedTasks + archivedRoutines;
   const hasArchivedRoutines = archivedTasks.some(isRoutineItem);
+  const onlyArchivedRoutines =
+    archivedTasks.length > 0 && archivedTasks.every(isRoutineItem);
   const pct = stats.averageProgress;
   const projBusy = busyKeys.has(`project:${project.slug}:${isArchivedProject ? 1 : 0}`);
 
@@ -270,7 +272,13 @@ export function ProjectCard({
                       aria-hidden="true"
                     />
                     <ArchiveIcon size={13} aria-hidden="true" />
-                    <span>{hasArchivedRoutines ? 'Archived items' : 'Archived tasks'}</span>
+                    <span>
+                      {onlyArchivedRoutines
+                        ? 'Archived routines'
+                        : hasArchivedRoutines
+                          ? 'Archived items'
+                          : 'Archived tasks'}
+                    </span>
                     <Badge variant="secondary" className="px-1.5 py-0 text-[11px] tabular-nums">
                       {archivedTasks.length}
                     </Badge>

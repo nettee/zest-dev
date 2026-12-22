@@ -19,7 +19,8 @@ import type {
   OverviewViewMode,
   ProjectItem,
   TaskSortOption,
-  TaskStatusFilter
+  TaskStatusFilter,
+  WorkItemKindFilter
 } from '../../types/dashboard';
 
 const VIEW_MODE_TABS = [
@@ -41,6 +42,12 @@ const VIEW_MODE_TABS = [
       </span>
     )
   }
+];
+
+const KIND_TABS = [
+  { value: 'all', label: 'All' },
+  { value: 'task', label: 'Task' },
+  { value: 'routine', label: 'Routine' }
 ];
 
 const ARCHIVE_TABS = [
@@ -71,6 +78,7 @@ export function FilterToolbar({
   viewMode,
   search,
   selectedProject,
+  itemKindFilter,
   archiveScope,
   statusFilter,
   hitlOnly,
@@ -79,6 +87,7 @@ export function FilterToolbar({
   onViewModeChange,
   onSearchChange,
   onProjectChange,
+  onItemKindChange,
   onArchiveChange,
   onStatusChange,
   onHitlOnlyChange,
@@ -90,6 +99,7 @@ export function FilterToolbar({
   viewMode: OverviewViewMode;
   search: string;
   selectedProject: string;
+  itemKindFilter: WorkItemKindFilter;
   archiveScope: ArchiveScopeFilter;
   statusFilter: TaskStatusFilter;
   hitlOnly: boolean;
@@ -98,6 +108,7 @@ export function FilterToolbar({
   onViewModeChange: (mode: OverviewViewMode) => void;
   onSearchChange: (value: string) => void;
   onProjectChange: (value: string) => void;
+  onItemKindChange: (value: WorkItemKindFilter) => void;
   onArchiveChange: (value: ArchiveScopeFilter) => void;
   onStatusChange: (value: TaskStatusFilter) => void;
   onHitlOnlyChange: (value: boolean) => void;
@@ -133,6 +144,7 @@ export function FilterToolbar({
   const hasActiveFilters =
     Boolean(search.trim()) ||
     selectedProject !== ALL_PROJECTS_VALUE ||
+    itemKindFilter !== 'all' ||
     archiveScope !== 'all' ||
     statusFilter !== 'all' ||
     hitlOnly ||
@@ -160,9 +172,16 @@ export function FilterToolbar({
         ? 'task'
         : 'tasks';
 
+  const emptyHitlUnit =
+    itemKindFilter === 'routine'
+      ? 'routines'
+      : itemKindFilter === 'task'
+        ? 'tasks'
+        : 'items';
+
   const hitlTitle =
     hitlSummary.taskCount === 0
-      ? 'No tasks with pending Human in the Loop in current scope'
+      ? `No ${emptyHitlUnit} with pending Human in the Loop in current scope`
       : `${hitlSummary.taskCount} ${hitlUnit} with ${hitlSummary.decisionCount} pending ${hitlSummary.decisionCount === 1 ? 'decision' : 'decisions'} and ${hitlSummary.actionCount} pending ${hitlSummary.actionCount === 1 ? 'action' : 'actions'}`;
 
   const hitlCountLabel =
@@ -256,6 +275,16 @@ export function FilterToolbar({
 
       <div className="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <Tabs
+            variant="segmented"
+            size="sm"
+            aria-label="Item type"
+            tabs={KIND_TABS}
+            value={itemKindFilter}
+            onValueChange={val => onItemKindChange(val as WorkItemKindFilter)}
+            className="w-fit max-w-full"
+          />
+          <span className="hidden h-4 w-px shrink-0 bg-kumo-line sm:block" aria-hidden="true" />
           <Tabs
             variant="segmented"
             size="sm"
