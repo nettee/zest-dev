@@ -692,8 +692,9 @@ describe('OverviewPage', () => {
     renderOverviewPage();
 
     expect(await screen.findByText('Feedback Triage')).toBeInTheDocument();
-    expect(screen.getByText('Routine')).toBeInTheDocument();
-    expect(screen.getByText('Task')).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(within(main).getByText('Routine')).toBeInTheDocument();
+    expect(within(main).getByText('Task')).toBeInTheDocument();
     expect(screen.getByText('1 escalation awaiting review.')).toBeInTheDocument();
     expect(screen.getByText('Pending HITL:')).toBeInTheDocument();
     expect(screen.getByText('Closed Today:')).toBeInTheDocument();
@@ -748,5 +749,125 @@ describe('OverviewPage', () => {
         })
       });
     });
+  });
+
+  it('filters between All, Task, and Routine across By Project and By Time views and resets', async () => {
+    const user = userEvent.setup();
+    const overview = makeOverview();
+    overview.summary.activeRoutineCount = 1;
+    overview.projects[0].tasks[0].humanInTheLoop = {
+      decisions: [],
+      actions: ['Merge CI PR']
+    };
+    overview.projects.push({
+      slug: 'ops',
+      name: 'Ops Routine Project',
+      path: '/Users/dev/workspace/ops',
+      archived: false,
+      canArchive: true,
+      hasAgentsMd: false,
+      repos: [],
+      docsCount: 0,
+      updatedAt: '2026-12-20T09:30:00.000Z',
+      stats: {
+        activeTasks: 0,
+        archivedTasks: 0,
+        activeRoutines: 1,
+        archivedRoutines: 0,
+        completedTasks: 0,
+        inProgressTasks: 0,
+        notStartedTasks: 0,
+        averageProgress: null,
+        milestonesDone: 0,
+        milestonesTotal: 0
+      },
+      tasks: [],
+      routines: [
+        {
+          kind: 'routine',
+          slug: 'ops-triage',
+          projectSlug: 'ops',
+          archived: false,
+          title: 'Ops Triage',
+          path: '/Users/dev/workspace/ops/routines/ops-triage',
+          files: { req: true, sop: true, status: true },
+          status: 'active',
+          schedule: 'Daily 09:00',
+          lastRun: '2026-12-20T09:00:00.000Z',
+          progress: null,
+          milestones: [],
+          humanInTheLoop: {
+            decisions: ['Escalate alert'],
+            actions: []
+          },
+          checklist: { done: 0, total: 1 },
+          warnings: [],
+          updatedAt: '2026-12-20T09:30:00.000Z'
+        }
+      ]
+    });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(overview)));
+
+    renderOverviewPage();
+    expect(await screen.findByText('Project Alpha')).toBeInTheDocument();
+    expect(screen.getByText('Ops Routine Project')).toBeInTheDocument();
+
+    const kindTabs = screen.getByRole('tablist', { name: 'Item type' });
+    const allTab = within(kindTabs).getByRole('tab', { name: 'All' });
+    const taskTab = within(kindTabs).getByRole('tab', { name: 'Task' });
+    const routineTab = within(kindTabs).getByRole('tab', { name: 'Routine' });
+    const hitlFilterBtn = screen.getByRole('button', { name: /HITL/i });
+    expect(hitlFilterBtn).toHaveTextContent('2 items');
+    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'warning');
+
+    // Routine filter hides task-only projects and updates HITL summary
+    await user.click(routineTab);
+    expect(routineTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Ops Routine Project')).toBeInTheDocument();
+    expect(screen.getByText('Ops Triage')).toBeInTheDocument();
+    expect(screen.queryByText('Project Alpha')).not.toBeInTheDocument();
+    expect(screen.queryByText('Setup CI Gates')).not.toBeInTheDocument();
+    expect(hitlFilterBtn).toHaveTextContent('1 routine');
+    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'warning');
+
+    // Routine + Archived shows empty state with routine-specific text
+    await user.click(screen.getByRole('tab', { name: 'Archived' }));
+    expect(screen.getByText('No matching projects or routines')).toBeInTheDocument();
+    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'clear');
+    expect(hitlFilterBtn).toHaveAttribute(
+      'title',
+      'No routines with pending Human in the Loop in current scope'
+    );
+    await user.click(
+      within(screen.getByRole('tablist', { name: 'Archive scope' })).getByRole('tab', { name: 'All' })
+    );
+    expect(screen.getByText('Ops Triage')).toBeInTheDocument();
+
+    // Task filter hides routines and routine-only projects and updates HITL summary & tone
+    await user.click(taskTab);
+    expect(taskTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Project Alpha')).toBeInTheDocument();
+    expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
+    expect(screen.queryByText('Ops Routine Project')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ops Triage')).not.toBeInTheDocument();
+    expect(hitlFilterBtn).toHaveTextContent('1 task');
+    expect(hitlFilterBtn).toHaveAttribute('data-tone', 'info');
+
+    // Persists in By Time view
+    await user.click(screen.getByRole('tab', { name: /By Time/i }));
+    expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
+    expect(screen.queryByText('Ops Triage')).not.toBeInTheDocument();
+
+    await user.click(routineTab);
+    expect(screen.getByText('Ops Triage')).toBeInTheDocument();
+    expect(screen.queryByText('Setup CI Gates')).not.toBeInTheDocument();
+
+    // Reset restores All and brings back both tasks and routines
+    await user.click(screen.getByRole('button', { name: /Reset/i }));
+    expect(allTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Setup CI Gates')).toBeInTheDocument();
+    expect(screen.getByText('Ops Triage')).toBeInTheDocument();
+    expect(hitlFilterBtn).toHaveTextContent('2 items');
   });
 });

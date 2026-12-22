@@ -21,16 +21,18 @@ import {
   type TimeGroupBlock
 } from '../../lib/filters';
 import { projectKey } from '../../lib/routes';
-import type {
-  ArchiveAction,
-  ArchiveScopeFilter,
-  DocumentTabKey,
-  ProjectItem,
-  TaskSortOption,
-  TaskStatusFilter,
-  WorkItem,
-  WorkItemKind,
-  WorkspaceOverview
+import {
+  isRoutineItem,
+  type ArchiveAction,
+  type ArchiveScopeFilter,
+  type DocumentTabKey,
+  type ProjectItem,
+  type TaskSortOption,
+  type TaskStatusFilter,
+  type WorkItem,
+  type WorkItemKind,
+  type WorkItemKindFilter,
+  type WorkspaceOverview
 } from '../../types/dashboard';
 import { WarningsBanner } from '../WarningsBanner';
 import { DetailDrawer, type DrawerState } from './DetailDrawer';
@@ -65,6 +67,7 @@ export function OverviewPage({
 
   const [search, setSearch] = useState('');
   const [selectedProject, setSelectedProject] = useState(ALL_PROJECTS_VALUE);
+  const [itemKindFilter, setItemKindFilter] = useState<WorkItemKindFilter>('all');
   const [archiveScope, setArchiveScope] = useState<ArchiveScopeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<TaskStatusFilter>('all');
   const [hitlOnly, setHitlOnly] = useState(false);
@@ -388,6 +391,7 @@ export function OverviewPage({
   const handleResetFilters = useCallback(() => {
     setSearch('');
     setSelectedProject(ALL_PROJECTS_VALUE);
+    setItemKindFilter('all');
     setArchiveScope('all');
     setStatusFilter('all');
     setHitlOnly(false);
@@ -406,12 +410,23 @@ export function OverviewPage({
     return filterProjects(overview.projects, {
       search,
       project: selectedProject,
+      kind: itemKindFilter,
       archive: archiveScope,
       status: statusFilter,
       sort: sortOption,
       hitlOnly
     });
-  }, [overview, viewMode, search, selectedProject, archiveScope, statusFilter, sortOption, hitlOnly]);
+  }, [
+    overview,
+    viewMode,
+    search,
+    selectedProject,
+    itemKindFilter,
+    archiveScope,
+    statusFilter,
+    sortOption,
+    hitlOnly
+  ]);
 
   const timeline = useMemo(() => {
     if (!overview || viewMode !== 'timeline') return null;
@@ -420,6 +435,7 @@ export function OverviewPage({
       {
         search,
         project: selectedProject,
+        kind: itemKindFilter,
         archive: archiveScope,
         status: statusFilter,
         sort: sortOption,
@@ -432,6 +448,7 @@ export function OverviewPage({
     viewMode,
     search,
     selectedProject,
+    itemKindFilter,
     archiveScope,
     statusFilter,
     sortOption,
@@ -446,10 +463,11 @@ export function OverviewPage({
     return summarizeHitlTasks(overview.projects, {
       search,
       project: selectedProject,
+      kind: itemKindFilter,
       archive: archiveScope,
       status: statusFilter
     });
-  }, [overview, search, selectedProject, archiveScope, statusFilter]);
+  }, [overview, search, selectedProject, itemKindFilter, archiveScope, statusFilter]);
 
   const isDrawerArchiveBusy = useMemo(() => {
     if (drawerState.kind === 'closed') return false;
@@ -609,6 +627,30 @@ export function OverviewPage({
       ? Boolean(filtered && !filtered.hasAnyMatch)
       : Boolean(timeline && !timeline.hasAnyMatch);
 
+  const emptyStateTitle =
+    itemKindFilter === 'routine'
+      ? viewMode === 'timeline'
+        ? 'No matching routines'
+        : 'No matching projects or routines'
+      : viewMode === 'timeline'
+        ? 'No matching tasks'
+        : 'No matching projects or tasks';
+
+  const archivedTimelineLabel = useMemo(() => {
+    if (!timeline) return 'Archived Tasks';
+    const archivedEntries = timeline.archivedGroups.flatMap(g => g.entries);
+    if (
+      itemKindFilter === 'routine' ||
+      (archivedEntries.length > 0 && archivedEntries.every(e => isRoutineItem(e.task)))
+    ) {
+      return 'Archived Routines';
+    }
+    if (archivedEntries.some(e => isRoutineItem(e.task))) {
+      return 'Archived Items';
+    }
+    return 'Archived Tasks';
+  }, [timeline, itemKindFilter]);
+
   return (
     <div className="mx-auto max-w-[1280px] px-4 pt-5 pb-16 sm:px-6 sm:pt-7">
       <OverviewHeader
@@ -627,6 +669,7 @@ export function OverviewPage({
           viewMode={viewMode}
           search={search}
           selectedProject={selectedProject}
+          itemKindFilter={itemKindFilter}
           archiveScope={archiveScope}
           statusFilter={statusFilter}
           hitlOnly={hitlOnly}
@@ -635,6 +678,7 @@ export function OverviewPage({
           onViewModeChange={setViewMode}
           onSearchChange={setSearch}
           onProjectChange={setSelectedProject}
+          onItemKindChange={setItemKindFilter}
           onArchiveChange={setArchiveScope}
           onStatusChange={setStatusFilter}
           onHitlOnlyChange={setHitlOnly}
@@ -656,7 +700,7 @@ export function OverviewPage({
             <Empty
               size="sm"
               icon={<FolderSimpleDashedIcon size={36} className="text-kumo-subtle" />}
-              title={viewMode === 'timeline' ? 'No matching tasks' : 'No matching projects or tasks'}
+              title={emptyStateTitle}
               description="Try adjusting your search query or clearing the active filters."
             />
           </Surface>
@@ -719,7 +763,7 @@ export function OverviewPage({
                       aria-hidden="true"
                     />
                     <ArchiveIcon size={15} aria-hidden="true" />
-                    <span>Archived Tasks</span>
+                    <span>{archivedTimelineLabel}</span>
                     <Badge variant="secondary" className="px-1.5 py-0 text-[11px] tabular-nums">
                       {timeline.archivedTaskCount}
                     </Badge>

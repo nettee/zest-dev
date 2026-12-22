@@ -5,7 +5,9 @@ import {
   type TaskSortOption,
   type TaskStatusFilter,
   type TimeGroupKey,
-  type WorkItem
+  type WorkItem,
+  type WorkItemKind,
+  type WorkItemKindFilter
 } from '../types/dashboard';
 import { formatShortMonthDay } from './format';
 import { projectKey } from './routes';
@@ -19,10 +21,20 @@ export function getProjectItems(project: ProjectItem): WorkItem[] {
 export interface ProjectFilterState {
   search: string;
   project: string;
+  kind?: WorkItemKindFilter;
   archive: ArchiveScopeFilter;
   status: TaskStatusFilter;
   sort: TaskSortOption;
   hitlOnly?: boolean;
+}
+
+export function matchesKind(
+  item: WorkItem,
+  kind: WorkItemKindFilter = 'all'
+): boolean {
+  if (kind === 'all') return true;
+  const itemKind: WorkItemKind = isRoutineItem(item) ? 'routine' : 'task';
+  return itemKind === kind;
 }
 
 export interface FilteredProjectBlock {
@@ -141,6 +153,8 @@ export function filterProjects(
   filters: ProjectFilterState
 ): FilteredProjectsResult {
   const query = filters.search.trim().toLowerCase();
+  const kindFilter: WorkItemKindFilter = filters.kind ?? 'all';
+  const hasKindFilter = kindFilter !== 'all';
   const hasSearch = Boolean(query);
   const hasStatusFilter = filters.status !== 'all';
   const hasHitlFilter = Boolean(filters.hitlOnly);
@@ -169,6 +183,7 @@ export function filterProjects(
               allItems.filter(
                 t =>
                   !t.archived &&
+                  matchesKind(t, kindFilter) &&
                   matchesStatus(t, filters.status) &&
                   matchesHitl(t) &&
                   matchesSearch(project, t, query)
@@ -182,6 +197,7 @@ export function filterProjects(
               allItems.filter(
                 t =>
                   t.archived &&
+                  matchesKind(t, kindFilter) &&
                   matchesStatus(t, filters.status) &&
                   matchesHitl(t) &&
                   matchesSearch(project, t, query)
@@ -194,7 +210,7 @@ export function filterProjects(
         if (archivedTasks.length === 0) continue;
       } else if (activeTasks.length === 0 && archivedTasks.length === 0) {
         if (hasSearch && !projectMatchesQuery) continue;
-        if (hasTaskFilter) continue;
+        if (hasKindFilter || hasTaskFilter) continue;
       }
 
       const forceExpand =
@@ -214,6 +230,7 @@ export function filterProjects(
         allItems.filter(
           t =>
             !t.archived &&
+            matchesKind(t, kindFilter) &&
             matchesStatus(t, filters.status) &&
             matchesHitl(t) &&
             matchesSearch(project, t, query)
@@ -224,6 +241,7 @@ export function filterProjects(
         allItems.filter(
           t =>
             t.archived &&
+            matchesKind(t, kindFilter) &&
             matchesStatus(t, filters.status) &&
             matchesHitl(t) &&
             matchesSearch(project, t, query)
@@ -235,7 +253,7 @@ export function filterProjects(
 
       if (!hasMatchingTasks) {
         if (hasSearch && !projectMatchesQuery) continue;
-        if (hasTaskFilter) continue;
+        if (hasKindFilter || hasTaskFilter) continue;
       }
 
       archivedBlocks.push({
@@ -477,6 +495,7 @@ export function filterTasksTimeline(
   now: Date = new Date()
 ): FilteredTimelineResult {
   const query = filters.search.trim().toLowerCase();
+  const kindFilter: WorkItemKindFilter = filters.kind ?? 'all';
   const hasSearch = Boolean(query);
   const hasStatusFilter = filters.status !== 'all';
   const hasHitlFilter = Boolean(filters.hitlOnly);
@@ -496,6 +515,7 @@ export function filterTasksTimeline(
     if (selectedProject && pKey !== selectedProject) continue;
 
     for (const task of getProjectItems(project)) {
+      if (!matchesKind(task, kindFilter)) continue;
       if (!matchesStatus(task, filters.status)) continue;
       if (hasHitlFilter && !hasTaskHitl(task)) continue;
       if (!matchesSearch(project, task, query)) continue;
@@ -577,7 +597,7 @@ export function hasTaskHitl(task: WorkItem): boolean {
 
 export function summarizeHitlTasks(
   projects: ProjectItem[],
-  filters: Pick<ProjectFilterState, 'search' | 'project' | 'archive' | 'status'>
+  filters: Pick<ProjectFilterState, 'search' | 'project' | 'kind' | 'archive' | 'status'>
 ): HitlFilterSummary {
   const selectedProject =
     filters.project && filters.project !== ALL_PROJECTS_VALUE
@@ -601,6 +621,7 @@ export function summarizeHitlTasks(
       if (filters.archive === 'active' && effectivelyArchived) continue;
       if (filters.archive === 'archived' && !effectivelyArchived) continue;
       if (filters.archive === 'all' && !includeArchivedHitl && effectivelyArchived) continue;
+      if (!matchesKind(task, filters.kind)) continue;
       if (!matchesStatus(task, filters.status)) continue;
       if (!matchesSearch(project, task, query)) continue;
 

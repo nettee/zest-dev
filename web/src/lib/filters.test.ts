@@ -7,6 +7,7 @@ import {
   filterProjects,
   filterTasksTimeline,
   hasTaskHitl,
+  matchesKind,
   matchesSearch,
   matchesStatus,
   sortTasks,
@@ -909,6 +910,192 @@ describe('filters', () => {
       const keys = timeline.activeGroups.flatMap(g => g.entries.map(e => e.key));
       expect(keys).toContain('active:alpha:routine:active:shared-slug');
       expect(keys).toContain('active:alpha:task:active:shared-slug');
+    });
+
+    it('filters by item kind across projects, timeline, and HITL summary without forcing expansion', () => {
+      const routineActive = {
+        kind: 'routine' as const,
+        slug: 'daily-triage',
+        projectSlug: 'routine-only',
+        archived: false,
+        title: 'Daily Triage',
+        path: '/tmp/routine-only/routines/daily-triage',
+        files: { req: true, sop: true, status: true },
+        status: 'active' as const,
+        schedule: 'Daily 09:00',
+        lastRun: '2026-12-20T09:00:00.000Z',
+        progress: null,
+        milestones: [],
+        humanInTheLoop: { decisions: ['Decide escalation'], actions: [] },
+        checklist: { done: 0, total: 1 },
+        warnings: [],
+        updatedAt: localIso(2026, 12, 20, 17, 0)
+      };
+      const taskNoKind = makeTask({
+        slug: 'plain-task',
+        projectSlug: 'task-only',
+        title: 'Plain Task',
+        progress: 40,
+        humanInTheLoop: { decisions: [], actions: ['Merge PR'] },
+        updatedAt: localIso(2026, 12, 20, 15, 0)
+      });
+      const archivedTask = makeTask({
+        slug: 'old-task',
+        projectSlug: 'task-only',
+        archived: true,
+        title: 'Old Task',
+        progress: 100,
+        updatedAt: localIso(2026, 12, 18, 10, 0)
+      });
+      const archivedProj = makeProject({
+        slug: 'legacy',
+        name: 'Legacy',
+        archived: true,
+        tasks: [
+          makeTask({
+            slug: 'legacy-task',
+            projectSlug: 'legacy',
+            archived: true,
+            title: 'Legacy Task',
+            updatedAt: localIso(2026, 12, 10, 10, 0)
+          })
+        ]
+      });
+
+      expect(matchesKind(taskNoKind)).toBe(true);
+      expect(matchesKind(taskNoKind, 'all')).toBe(true);
+      expect(matchesKind(taskNoKind, 'task')).toBe(true);
+      expect(matchesKind(taskNoKind, 'routine')).toBe(false);
+      expect(matchesKind(routineActive, 'all')).toBe(true);
+      expect(matchesKind(routineActive, 'routine')).toBe(true);
+      expect(matchesKind(routineActive, 'task')).toBe(false);
+
+      const projects = [
+        makeProject({
+          slug: 'routine-only',
+          name: 'Routine Only',
+          routines: [routineActive],
+          tasks: []
+        }),
+        makeProject({
+          slug: 'task-only',
+          name: 'Task Only',
+          tasks: [taskNoKind, archivedTask],
+          routines: []
+        }),
+        archivedProj
+      ];
+      const now = new Date(2026, 11, 20, 18, 0);
+
+      const routinesOnlyProjects = filterProjects(projects, {
+        search: '',
+        project: ALL_PROJECTS_VALUE,
+        kind: 'routine',
+        archive: 'all',
+        status: 'all',
+        sort: 'default'
+      });
+      expect(routinesOnlyProjects.activeBlocks.map(b => b.project.slug)).toEqual(['routine-only']);
+      expect(routinesOnlyProjects.archivedBlocks).toHaveLength(0);
+      expect(routinesOnlyProjects.activeBlocks[0].forceExpandCard).toBe(false);
+      expect(routinesOnlyProjects.activeBlocks[0].forceExpandArchivedTasks).toBe(false);
+      expect(routinesOnlyProjects.autoExpandArchivedSection).toBe(false);
+
+      const routinesSearchProjectName = filterProjects(projects, {
+        search: 'Task Only',
+        project: ALL_PROJECTS_VALUE,
+        kind: 'routine',
+        archive: 'all',
+        status: 'all',
+        sort: 'default'
+      });
+      expect(routinesSearchProjectName.hasAnyMatch).toBe(false);
+
+      const tasksOnlyProjects = filterProjects(projects, {
+        search: '',
+        project: ALL_PROJECTS_VALUE,
+        kind: 'task',
+        archive: 'all',
+        status: 'all',
+        sort: 'default'
+      });
+      expect(tasksOnlyProjects.activeBlocks.map(b => b.project.slug)).toEqual(['task-only']);
+      expect(tasksOnlyProjects.archivedBlocks.map(b => b.project.slug)).toEqual(['legacy']);
+      expect(tasksOnlyProjects.activeBlocks[0].forceExpandCard).toBe(false);
+      expect(tasksOnlyProjects.activeBlocks[0].forceExpandArchivedTasks).toBe(false);
+      expect(tasksOnlyProjects.autoExpandArchivedSection).toBe(false);
+
+      const routinesTimeline = filterTasksTimeline(
+        projects,
+        {
+          search: '',
+          project: ALL_PROJECTS_VALUE,
+          kind: 'routine',
+          archive: 'all',
+          status: 'all',
+          sort: 'default'
+        },
+        now
+      );
+      expect(routinesTimeline.activeGroups.flatMap(g => g.entries.map(e => e.task.slug))).toEqual([
+        'daily-triage'
+      ]);
+      expect(routinesTimeline.activeGroups[0].forceExpand).toBe(false);
+      expect(routinesTimeline.archivedGroups).toHaveLength(0);
+      expect(routinesTimeline.autoExpandArchivedSection).toBe(false);
+
+      const tasksTimeline = filterTasksTimeline(
+        projects,
+        {
+          search: '',
+          project: ALL_PROJECTS_VALUE,
+          kind: 'task',
+          archive: 'all',
+          status: 'all',
+          sort: 'default'
+        },
+        now
+      );
+      expect(tasksTimeline.activeGroups.flatMap(g => g.entries.map(e => e.task.slug))).toEqual([
+        'plain-task'
+      ]);
+      expect(tasksTimeline.archivedGroups.flatMap(g => g.entries.map(e => e.task.slug))).toEqual([
+        'old-task',
+        'legacy-task'
+      ]);
+      expect(tasksTimeline.activeGroups[0].forceExpand).toBe(false);
+      expect(tasksTimeline.autoExpandArchivedSection).toBe(false);
+
+      expect(
+        summarizeHitlTasks(projects, {
+          search: '',
+          project: ALL_PROJECTS_VALUE,
+          kind: 'routine',
+          archive: 'all',
+          status: 'all'
+        })
+      ).toEqual({
+        taskCount: 1,
+        routineCount: 1,
+        decisionCount: 1,
+        actionCount: 0,
+        totalCount: 1
+      });
+
+      expect(
+        summarizeHitlTasks(projects, {
+          search: '',
+          project: ALL_PROJECTS_VALUE,
+          kind: 'task',
+          archive: 'all',
+          status: 'all'
+        })
+      ).toEqual({
+        taskCount: 1,
+        decisionCount: 0,
+        actionCount: 1,
+        totalCount: 1
+      });
     });
   });
 });
