@@ -1,6 +1,7 @@
 export type InlineNode =
   | { type: 'text'; text: string }
   | { type: 'code'; text: string }
+  | { type: 'br' }
   | { type: 'link'; label: InlineNode[]; href: string; external: boolean; localPath?: string }
   | { type: 'strong'; children: InlineNode[] }
   | { type: 'em'; children: InlineNode[] }
@@ -9,6 +10,7 @@ export type InlineNode =
 export type ListItemNode = {
   checked?: boolean;
   children: InlineNode[];
+  subItems?: ListItemNode[];
 };
 
 export type MarkdownBlock =
@@ -147,6 +149,13 @@ export function parseInline(text: string): InlineNode[] {
   while (cursor < text.length) {
     const rest = text.slice(cursor);
 
+    const brMatch = rest.match(/^<br\s*\/?>/i);
+    if (brMatch) {
+      nodes.push({ type: 'br' });
+      cursor += brMatch[0].length;
+      continue;
+    }
+
     const codeMatch = rest.match(/^`([^`]+)`/);
     if (codeMatch) {
       nodes.push({ type: 'code', text: codeMatch[1] });
@@ -206,7 +215,7 @@ export function parseInline(text: string): InlineNode[] {
       }
     }
 
-    const nextSpecial = rest.slice(1).search(/[`[*~]/);
+    const nextSpecial = rest.slice(1).search(/[`[*~<]/);
     const chunkEnd = nextSpecial === -1 ? rest.length : nextSpecial + 1;
     const chunk = rest.slice(0, chunkEnd);
     const prev = nodes[nodes.length - 1];
@@ -222,6 +231,62 @@ export function parseInline(text: string): InlineNode[] {
 }
 
 const TABLE_SEP_RE = /^\s*\|?[\s:-]+\|[\s|:-]+\|?\s*$/;
+const UNORDERED_ITEM_RE = /^([ \t]*)([-*])\s+(.*)$/;
+
+function measureIndent(prefix: string): number {
+  let width = 0;
+  for (const ch of prefix) {
+    width += ch === '\t' ? 2 : 1;
+  }
+  return width;
+}
+
+function parseUnorderedList(
+  lines: string[],
+  startIndex: number
+): { items: ListItemNode[]; nextIndex: number } {
+  const firstMatch = lines[startIndex].match(UNORDERED_ITEM_RE);
+  if (!firstMatch) {
+    return { items: [], nextIndex: startIndex };
+  }
+
+  let baseIndent = measureIndent(firstMatch[1]);
+  const items: ListItemNode[] = [];
+  let i = startIndex;
+
+  while (i < lines.length) {
+    const match = lines[i].match(UNORDERED_ITEM_RE);
+    if (!match) break;
+
+    const indent = measureIndent(match[1]);
+    if (indent < baseIndent) break;
+
+    if (indent > baseIndent) {
+      if (items.length > 0) {
+        const nested = parseUnorderedList(lines, i);
+        const parent = items[items.length - 1];
+        parent.subItems = [...(parent.subItems ?? []), ...nested.items];
+        i = nested.nextIndex;
+        continue;
+      }
+      baseIndent = indent;
+    }
+
+    const itemText = match[3];
+    const check = itemText.match(/^\[([ xX])\]\s+(.*)$/);
+    if (check) {
+      items.push({
+        checked: check[1].toLowerCase() === 'x',
+        children: parseInline(check[2])
+      });
+    } else {
+      items.push({ children: parseInline(itemText) });
+    }
+    i += 1;
+  }
+
+  return { items, nextIndex: i };
+}
 
 function parseTableCells(row: string): InlineNode[][] {
   return row
@@ -301,22 +366,10 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
       continue;
     }
 
-    if (/^\s*[-*]\s+/.test(line)) {
-      const items: ListItemNode[] = [];
-      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
-        const itemText = lines[i].replace(/^\s*[-*]\s+/, '');
-        const check = itemText.match(/^\[([ xX])\]\s+(.*)$/);
-        if (check) {
-          items.push({
-            checked: check[1].toLowerCase() === 'x',
-            children: parseInline(check[2])
-          });
-        } else {
-          items.push({ children: parseInline(itemText) });
-        }
-        i += 1;
-      }
-      blocks.push({ type: 'ul', items });
+    if (UNORDERED_ITEM_RE.test(line)) {
+      const parsed = parseUnorderedList(lines, i);
+      blocks.push({ type: 'ul', items: parsed.items });
+      i = parsed.nextIndex;
       continue;
     }
 

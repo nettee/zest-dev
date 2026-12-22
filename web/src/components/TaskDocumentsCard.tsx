@@ -17,7 +17,7 @@ import { MarkdownView } from './MarkdownView';
 import { WarningsBanner } from './WarningsBanner';
 
 const TASK_DOC_KEYS: DocumentTabKey[] = ['progress', 'plan', 'req'];
-const ROUTINE_DOC_KEYS: DocumentTabKey[] = ['status', 'sop', 'req'];
+const ROUTINE_DOC_KEYS: DocumentTabKey[] = ['sop', 'req'];
 
 export interface ArtifactContext {
   kind: WorkItemKind;
@@ -151,16 +151,73 @@ export function TaskDocumentsCard({
     return null;
   }
 
+  const runLogArtifacts: TaskArtifact[] = [];
+  const otherArtifacts: TaskArtifact[] = [];
+  for (const artifact of artifacts) {
+    if (
+      kind === 'routine' &&
+      artifact.type === 'directory' &&
+      artifact.name === 'runs' &&
+      artifact.children &&
+      artifact.children.length > 0
+    ) {
+      runLogArtifacts.push(...artifact.children);
+    } else {
+      otherArtifacts.push(artifact);
+    }
+  }
+
   const resolvedTab: DocumentTabKey = availableTabs.includes(activeTab)
     ? activeTab
-    : (availableTabs[0] ?? (kind === 'routine' ? 'status' : 'progress'));
-  const badgeCount = hasDocs ? availableTabs.length : artifacts.length;
+    : (availableTabs[0] ?? (kind === 'routine' ? 'sop' : 'progress'));
+  const badgeCount =
+    kind === 'routine'
+      ? availableTabs.length + runLogArtifacts.length
+      : hasDocs
+        ? availableTabs.length
+        : artifacts.length;
+  const cardTitle = kind === 'routine' ? 'Reference & Run Logs' : 'Documents';
   const handleArtifactClick = (name: string) => {
     if (onOpenArtifact) {
       onOpenArtifact(name);
     } else {
       setSelectedArtifact(name);
     }
+  };
+
+  const renderArtifactChip = (artifact: TaskArtifact, displayName?: string) => {
+    const isPreviewable =
+      Boolean(artifactContext) &&
+      artifact.type === 'file' &&
+      /\.md$/i.test(artifact.name);
+    const isActive = selectedArtifact === artifact.name;
+    const label = displayName ?? artifact.name;
+    if (isPreviewable) {
+      return (
+        <button
+          key={artifact.name}
+          type="button"
+          onClick={() => handleArtifactClick(artifact.name)}
+          title={artifact.name}
+          className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand ${
+            isActive
+              ? 'border-kumo-brand bg-kumo-info-tint font-semibold text-kumo-link'
+              : 'border-kumo-line bg-kumo-recessed text-kumo-link hover:border-kumo-brand hover:bg-kumo-info-tint/60'
+          }`}
+        >
+          {label}
+        </button>
+      );
+    }
+    return (
+      <span
+        key={artifact.name}
+        className="rounded-md border border-kumo-line bg-kumo-recessed px-2 py-0.5 font-mono text-[11px] text-kumo-subtle"
+      >
+        {label}
+        {artifact.type === 'directory' ? '/' : ''}
+      </span>
+    );
   };
 
   return (
@@ -170,12 +227,17 @@ export function TaskDocumentsCard({
     >
       <Collapsible.Root open={open} onOpenChange={setOpen}>
         <Collapsible.Trigger className="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-kumo-recessed/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kumo-brand sm:px-5">
-          <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-kumo-subtle">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-kumo-subtle">
             <FileTextIcon size={14} aria-hidden="true" />
-            <span>Documents</span>
+            <span>{cardTitle}</span>
             <Badge variant="secondary" className="px-1.5 py-0 font-mono text-[11px] normal-case tabular-nums">
               {badgeCount}
             </Badge>
+            {kind === 'routine' && runLogArtifacts.length > 0 && (
+              <span className="font-normal normal-case tracking-normal text-kumo-subtle tabular-nums">
+                · {runLogArtifacts.length} {runLogArtifacts.length === 1 ? 'run log' : 'run logs'}
+              </span>
+            )}
           </span>
           <CaretDownIcon
             size={13}
@@ -193,7 +255,7 @@ export function TaskDocumentsCard({
               <Tabs
                 variant="underline"
                 size="sm"
-                aria-label="Task documents"
+                aria-label={kind === 'routine' ? 'Reference documents' : 'Task documents'}
                 tabs={docKeys.map(key => ({
                   value: key,
                   label: <span className="font-mono">{key}.md</span>,
@@ -250,43 +312,36 @@ export function TaskDocumentsCard({
             </div>
           )}
 
-          {hasArtifacts && (
+          {runLogArtifacts.length > 0 && (
             <section className={hasDocs || selectedArtifact ? 'mt-4 border-t border-kumo-hairline pt-3' : undefined}>
+              <h3 className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-wider text-kumo-subtle">
+                Run Logs
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {runLogArtifacts.map(child =>
+                  renderArtifactChip(child, child.name.replace(/^runs\//, ''))
+                )}
+              </div>
+            </section>
+          )}
+
+          {otherArtifacts.length > 0 && (
+            <section
+              className={
+                hasDocs || selectedArtifact || runLogArtifacts.length > 0
+                  ? 'mt-4 border-t border-kumo-hairline pt-3'
+                  : undefined
+              }
+            >
               <h3 className="m-0 mb-2 text-[11px] font-semibold uppercase tracking-wider text-kumo-subtle">
                 Sibling Artifacts
               </h3>
               <div className="flex flex-wrap gap-1.5">
-                {artifacts.map(artifact => {
-                  const isPreviewable =
-                    Boolean(artifactContext) &&
-                    artifact.type === 'file' &&
-                    /\.md$/i.test(artifact.name);
-                  const isActive = selectedArtifact === artifact.name;
-                  if (isPreviewable) {
-                    return (
-                      <button
-                        key={artifact.name}
-                        type="button"
-                        onClick={() => handleArtifactClick(artifact.name)}
-                        className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kumo-brand ${
-                          isActive
-                            ? 'border-kumo-brand bg-kumo-info-tint font-semibold text-kumo-link'
-                            : 'border-kumo-line bg-kumo-recessed text-kumo-link hover:border-kumo-brand hover:bg-kumo-info-tint/60'
-                        }`}
-                      >
-                        {artifact.name}
-                      </button>
-                    );
+                {otherArtifacts.flatMap(artifact => {
+                  if (artifact.type === 'directory' && artifact.children && artifact.children.length > 0) {
+                    return artifact.children.map(child => renderArtifactChip(child));
                   }
-                  return (
-                    <span
-                      key={artifact.name}
-                      className="rounded-md border border-kumo-line bg-kumo-recessed px-2 py-0.5 font-mono text-[11px] text-kumo-subtle"
-                    >
-                      {artifact.name}
-                      {artifact.type === 'directory' ? '/' : ''}
-                    </span>
-                  );
+                  return [renderArtifactChip(artifact)];
                 })}
               </div>
             </section>

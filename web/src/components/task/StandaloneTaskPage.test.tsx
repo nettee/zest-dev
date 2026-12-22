@@ -340,11 +340,13 @@ describe('App route dispatch', () => {
 
     expect(await screen.findByRole('heading', { name: 'Feedback Triage' })).toBeInTheDocument();
     expect(screen.getByText('Daily 09:00 BJT')).toBeInTheDocument();
+    expect(screen.getByText('Check ticket')).toBeInTheDocument();
     expect(screen.queryByText('Old ticket')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Documents/i }));
-    expect(await screen.findByRole('tab', { name: 'status.md' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Reference & Run Logs/i }));
+    expect(screen.queryByRole('tab', { name: 'status.md' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'sop.md' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'req.md' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Routine actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Archive routine' }));

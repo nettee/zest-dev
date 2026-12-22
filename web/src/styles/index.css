@@ -115,6 +115,26 @@
   list-style-type: disc;
 }
 
+.zest-markdown ul ul {
+  margin: 4px 0 4px;
+  padding-left: 18px;
+  list-style-type: circle;
+}
+
+.zest-markdown ul ul ul {
+  list-style-type: square;
+}
+
+.zest-markdown li.zest-md-check > div > ul {
+  margin-top: 5px;
+  padding-left: 16px;
+  border-left: 2px solid var(--color-kumo-hairline);
+}
+
+.zest-markdown li.zest-md-check > div > ul > li.zest-md-check {
+  margin-left: 0;
+}
+
 .zest-markdown ol {
   list-style-type: decimal;
 }
@@ -187,6 +207,11 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.zest-markdown tbody tr:hover td {
+  background-color: var(--color-kumo-recessed);
 }
 
 .zest-markdown th,

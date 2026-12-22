@@ -8,6 +8,7 @@ import {
 import { ChecklistCard } from './ChecklistCard';
 import { HumanInTheLoopCard } from './HumanInTheLoopCard';
 import { ProgressMilestonesCard } from './ProgressMilestonesCard';
+import { RoutineStatusBoard } from './RoutineStatusBoard';
 import { RoutineSummaryCard } from './RoutineSummaryCard';
 import { TaskDocumentsCard } from './TaskDocumentsCard';
 import { WarningsBanner } from './WarningsBanner';
@@ -40,6 +41,10 @@ function TaskDetailContentInner({
   const isRoutine = isRoutineItem(item);
 
   const handleOpenDocTab = (tab: DocumentTabKey) => {
+    if (isRoutine && tab === 'status') {
+      setSelectedArtifact(null);
+      return;
+    }
     setDocsOpen(true);
     setSelectedArtifact(null);
     onDocTabChange(tab);
@@ -55,7 +60,11 @@ function TaskDetailContentInner({
       <WarningsBanner warnings={item.warnings} />
 
       {isRoutine ? (
-        <RoutineSummaryCard routine={item} />
+        <RoutineSummaryCard
+          routine={item}
+          onOpenDocTab={handleOpenDocTab}
+          onOpenArtifact={handleOpenArtifact}
+        />
       ) : (
         <ProgressMilestonesCard
           progress={item.progress}
@@ -70,13 +79,19 @@ function TaskDetailContentInner({
         onOpenArtifact={handleOpenArtifact}
       />
 
-      <ChecklistCard
-        progressMarkdown={isRoutine ? documents.status : documents.progress}
-        collapseCompletedGroups={isRoutine}
-        disableSpecialItems={isRoutine}
-        onOpenDocTab={handleOpenDocTab}
-        onOpenArtifact={handleOpenArtifact}
-      />
+      {isRoutine ? (
+        <RoutineStatusBoard
+          statusMarkdown={documents.status}
+          onOpenDocTab={handleOpenDocTab}
+          onOpenArtifact={handleOpenArtifact}
+        />
+      ) : (
+        <ChecklistCard
+          progressMarkdown={documents.progress}
+          onOpenDocTab={handleOpenDocTab}
+          onOpenArtifact={handleOpenArtifact}
+        />
+      )}
 
       <TaskDocumentsCard
         kind={kind}

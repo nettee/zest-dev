@@ -6,6 +6,7 @@ import {
   parseMarkdown,
   resolveTaskDocTab,
   type InlineNode,
+  type ListItemNode,
   type MarkdownBlock
 } from '../lib/markdown';
 import type { DocumentTabKey } from '../types/dashboard';
@@ -23,6 +24,8 @@ function renderInline(
         return <Fragment key={key}>{node.text}</Fragment>;
       case 'code':
         return <code key={key}>{node.text}</code>;
+      case 'br':
+        return <br key={key} />;
       case 'strong':
         return (
           <strong key={key}>
@@ -91,6 +94,50 @@ function renderInline(
   });
 }
 
+function renderUnorderedList(
+  items: ListItemNode[],
+  keyPrefix: string,
+  onOpenDocTab?: (tab: DocumentTabKey) => void,
+  onOpenArtifact?: (relativePath: string) => void
+): ReactNode {
+  return (
+    <ul key={keyPrefix}>
+      {items.map((item, ii) => {
+        const itemKey = `${keyPrefix}-i-${ii}`;
+        const hasSubItems = Boolean(item.subItems && item.subItems.length > 0);
+        if (item.checked === undefined) {
+          return (
+            <li key={itemKey}>
+              {renderInline(item.children, itemKey, onOpenDocTab, onOpenArtifact)}
+              {hasSubItems &&
+                renderUnorderedList(item.subItems!, `${itemKey}-sub`, onOpenDocTab, onOpenArtifact)}
+            </li>
+          );
+        }
+        return (
+          <li key={itemKey} className="zest-md-check">
+            <span
+              aria-hidden="true"
+              className={`mt-1 inline-grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] border ${
+                item.checked
+                  ? 'border-emerald-500 bg-emerald-500 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-neutral-950'
+                  : 'border-kumo-interact bg-kumo-base'
+              }`}
+            >
+              {item.checked && <CheckIcon size={10} weight="bold" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <span>{renderInline(item.children, itemKey, onOpenDocTab, onOpenArtifact)}</span>
+              {hasSubItems &&
+                renderUnorderedList(item.subItems!, `${itemKey}-sub`, onOpenDocTab, onOpenArtifact)}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function renderBlock(
   block: MarkdownBlock,
   index: number,
@@ -137,36 +184,7 @@ function renderBlock(
     case 'hr':
       return <hr key={key} />;
     case 'ul':
-      return (
-        <ul key={key}>
-          {block.items.map((item, ii) => {
-            if (item.checked === undefined) {
-              return (
-                <li key={`${key}-i-${ii}`}>
-                  {renderInline(item.children, `${key}-i-${ii}`, onOpenDocTab, onOpenArtifact)}
-                </li>
-              );
-            }
-            return (
-              <li key={`${key}-i-${ii}`} className="zest-md-check">
-                <span
-                  aria-hidden="true"
-                  className={`mt-1 inline-grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] border ${
-                    item.checked
-                      ? 'border-emerald-500 bg-emerald-500 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-neutral-950'
-                      : 'border-kumo-interact bg-kumo-base'
-                  }`}
-                >
-                  {item.checked && <CheckIcon size={10} weight="bold" />}
-                </span>
-                <span>
-                  {renderInline(item.children, `${key}-i-${ii}`, onOpenDocTab, onOpenArtifact)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      );
+      return renderUnorderedList(block.items, key, onOpenDocTab, onOpenArtifact);
     case 'ol':
       return (
         <ol key={key}>

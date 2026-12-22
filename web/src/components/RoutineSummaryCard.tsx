@@ -2,7 +2,8 @@ import { Badge } from '@cloudflare/kumo/components/badge';
 import { Surface } from '@cloudflare/kumo/components/surface';
 import { ArrowsClockwiseIcon, CalendarBlankIcon, ClockIcon } from '@phosphor-icons/react';
 import { formatDateTime } from '../lib/format';
-import type { RoutineItem } from '../types/dashboard';
+import type { DocumentTabKey, RoutineItem, RoutineMetricTone } from '../types/dashboard';
+import { InlineMarkdown } from './MarkdownView';
 
 function formatLastRun(lastRun: string): string {
   if (/^\d{4}-\d{2}-\d{2}/.test(lastRun)) {
@@ -14,11 +15,52 @@ function formatLastRun(lastRun: string): string {
   return lastRun;
 }
 
-export function RoutineSummaryCard({ routine }: { routine: RoutineItem }) {
+const METRIC_TILE_TONE: Record<RoutineMetricTone, string> = {
+  ok: 'border-emerald-200/90 bg-emerald-50/45 dark:border-emerald-500/30 dark:bg-emerald-950/20',
+  warn: 'border-amber-200/90 bg-amber-50/50 dark:border-amber-500/30 dark:bg-amber-950/20',
+  danger: 'border-red-200/90 bg-red-50/50 dark:border-red-500/30 dark:bg-red-950/20',
+  info: 'border-blue-200/90 bg-blue-50/45 dark:border-blue-500/30 dark:bg-blue-950/20',
+  neutral: 'border-kumo-hairline bg-kumo-recessed/45'
+};
+
+const METRIC_VALUE_TONE: Record<RoutineMetricTone, string> = {
+  ok: 'text-emerald-800 dark:text-emerald-300',
+  warn: 'text-amber-800 dark:text-amber-300',
+  danger: 'text-red-800 dark:text-red-300',
+  info: 'text-blue-800 dark:text-blue-300',
+  neutral: 'text-kumo-strong'
+};
+
+const METRIC_DELTA_TONE: Record<RoutineMetricTone, string> = {
+  ok: 'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200',
+  warn: 'bg-amber-500/15 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200',
+  danger: 'bg-red-500/15 text-red-800 dark:bg-red-400/20 dark:text-red-200',
+  info: 'bg-blue-500/15 text-blue-800 dark:bg-blue-400/20 dark:text-blue-200',
+  neutral: 'bg-kumo-tint text-kumo-subtle'
+};
+
+function metricsGridClass(count: number): string {
+  if (count <= 1) return 'grid grid-cols-1 gap-2.5 sm:grid-cols-2';
+  if (count === 2) return 'grid grid-cols-2 gap-2.5';
+  if (count === 3) return 'grid grid-cols-2 gap-2.5 sm:grid-cols-3';
+  return 'grid grid-cols-2 gap-2.5 sm:grid-cols-4';
+}
+
+export function RoutineSummaryCard({
+  routine,
+  onOpenDocTab,
+  onOpenArtifact
+}: {
+  routine: RoutineItem;
+  onOpenDocTab?: (tab: DocumentTabKey) => void;
+  onOpenArtifact?: (relativePath: string) => void;
+}) {
   const isPaused = routine.status === 'paused';
   const doneCount = routine.checklist.done;
   const totalCount = routine.checklist.total;
   const openCount = Math.max(0, totalCount - doneCount);
+  const metrics = routine.metrics ?? [];
+  const hasMetrics = metrics.length > 0;
 
   return (
     <Surface
@@ -65,7 +107,7 @@ export function RoutineSummaryCard({ routine }: { routine: RoutineItem }) {
           )}
         </div>
 
-        {totalCount > 0 && (
+        {!hasMetrics && totalCount > 0 && (
           <div className="flex shrink-0 items-center gap-1.5">
             <Badge
               variant={openCount > 0 ? 'info' : 'success'}
@@ -79,6 +121,61 @@ export function RoutineSummaryCard({ routine }: { routine: RoutineItem }) {
           </div>
         )}
       </div>
+
+      {routine.summary && (
+        <div className="border-t border-kumo-hairline px-4 py-2.5 sm:px-5">
+          <p className="m-0 text-[13px] leading-relaxed text-kumo-default">
+            <InlineMarkdown
+              text={routine.summary}
+              className="zest-inline-md"
+              onOpenDocTab={onOpenDocTab}
+              onOpenArtifact={onOpenArtifact}
+            />
+          </p>
+        </div>
+      )}
+
+      {hasMetrics && (
+        <div
+          data-widget="routine-metrics"
+          className="border-t border-kumo-hairline px-4 py-3 sm:px-5"
+        >
+          <div className={metricsGridClass(metrics.length)}>
+            {metrics.map((metric, idx) => {
+              const tone: RoutineMetricTone = metric.tone ?? 'neutral';
+              return (
+                <div
+                  key={`${idx}-${metric.label}`}
+                  className={`flex min-w-0 flex-col gap-1 rounded-lg border px-3 py-2.5 ${METRIC_TILE_TONE[tone]}`}
+                >
+                  <span className="truncate text-[11px] font-medium text-kumo-subtle">
+                    {metric.label}
+                  </span>
+                  <div className="flex flex-wrap items-baseline gap-1.5">
+                    <span
+                      className={`text-base font-bold leading-tight tracking-tight tabular-nums ${METRIC_VALUE_TONE[tone]}`}
+                    >
+                      {metric.value}
+                    </span>
+                    {metric.delta && (
+                      <span
+                        className={`rounded px-1.5 py-0 font-mono text-[10.5px] font-medium tabular-nums ${METRIC_DELTA_TONE[tone]}`}
+                      >
+                        {metric.delta}
+                      </span>
+                    )}
+                  </div>
+                  {metric.target && (
+                    <span className="truncate text-[11px] text-kumo-subtle tabular-nums">
+                      Target {metric.target}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </Surface>
   );
 }

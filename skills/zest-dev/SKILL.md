@@ -87,28 +87,38 @@ Keep the body short and scannable:
 
 ## Routine structure
 
-Use `routines/<slug>/` for recurring or long-running loops (e.g., scheduled user-feedback triage, periodic alert review) whose purpose is **continuous HITL reporting and follow-up**, not linear progression toward 100% completion.
+Use `routines/<slug>/` for recurring or ongoing loops (triage, periodic monitoring, metric governance) that stay live rather than converging to 100%. The dashboard renders `status.md` as a live operator board so the reader can judge health and act on HITL items at a glance.
 
-Every routine under `routines/<slug>/` uses three files with distinct ownership:
+File ownership under `routines/<slug>/`:
 
-- **`req.md`**: Confirmed user intent, scope, trigger sources, triage principles, and guardrails.
-- **`sop.md`**: Living SOP, runbook, tool commands, triage rules, and lessons learned updated as runs reveal edge cases.
-- **`status.md`**: Ongoing HITL and open-item board. Put bulky per-run ledgers or evidence in sibling Markdown files (e.g., `runs/YYYY-MM-DD.md` or `pilot-run-YYYY-MM-DD.md`) and link to them—sibling `.md` files are clickable directly in the dashboard.
+- **`req.md`**: Confirmed intent, scope, trigger sources, and guardrails.
+- **`sop.md`**: Living runbook, commands, triage rules, and lessons learned.
+- **`status.md`**: Live status board (summary, core KPIs, HITL items, and current H2 sections). Put bulky per-run ledgers in `runs/YYYY-MM-DD.md` and link to them; nested `.md` files under `runs/` open directly in the dashboard's **Reference & Run Logs** card.
 
-**Do NOT use `progress` (0–100), `milestones` (`🏁 M`), `gates` (`🚦 G`), or `P1`/`P2`/`P3` delivery phases in routines.**
+Do not use `progress` (0–100), `milestones` (`🏁 M`), `gates` (`🚦 G`), `P1`/`P2`/`P3` delivery phases, or forced checkboxes in routines.
 
 ### Routine `status.md` format
 
 ```yaml
 ---
 status: active
-schedule: "Daily 09:00 BJT"
+schedule: "Every 4h"
 last_run: "2026-12-21T16:58:00+08:00"
+summary: "Primary lane latency down 62.5%; 2 P1 items remain—decide whether to continue or wind down."
+metrics:
+  - label: "AMR Lane P50"
+    value: "104.6s"
+    target: "<100s"
+    delta: "-62.5%"
+    tone: "ok"
+  - label: "Open P0 / P1"
+    value: "0 / 2"
+    tone: "info"
 human_in_the_loop:
   decisions:
     - |
       **H2** [OPEND-8045](https://example.com/OPEND-8045): Upstream returns early `finish_reason="length"`
-      - **Evidence**: Trace `66a2...` confirms gateway did not clamp output tokens (601/442/718 tokens).
+      - **Evidence**: Trace `66a2...` confirms gateway did not clamp tokens (601/442/718).
       - **Options**: A. File vendor ticket; B. Shift primary route.
       - **Recommendation**: Option A first while monitoring impact.
   actions:
@@ -118,17 +128,22 @@ human_in_the_loop:
 ---
 ```
 
-- `status` *(optional, default `active`)*: `active` or `paused`.
-- `schedule` *(optional)*: human-readable trigger cadence (e.g., `"Hourly"`, `"Daily 09:00 BJT"`, `"Manual"`).
-- `last_run` *(optional)*: ISO timestamp or short label for the most recent execution.
-- `human_in_the_loop` *(optional, omit when empty)*: same mapping as tasks (`decisions` and `actions` lists of Markdown strings, sequential IDs `H1`, `H2`, … without renumbering). For routines, prefer **multi-line YAML block scalars (`- |`)** with a concise headline on the first line followed by structured facts/evidence, options, recommendation, and links—so the user can observe and decide directly on the dashboard.
+Frontmatter fields (all optional):
 
-Organize the routine `status.md` body by status rather than delivery phases:
+- `status`: `active` (default) or `paused`.
+- `schedule`: Human-readable cadence (e.g., `"Daily 09:00 BJT"`, `"Manual"`).
+- `last_run`: ISO timestamp or short label for the latest execution.
+- `summary`: One-line takeaway answering "are we healthy, and what matters right now?"
+- `metrics`: Strictly **2–4 core KPIs** (max 5; never bloat). Each item: `{ label, value, target?, delta?, tone? }`, where `tone` is `ok`, `warn`, `danger`, `info`, or `neutral`. Use for the few numbers that drive decisions; keep full breakdowns in the body.
+- `human_in_the_loop`: Same `decisions` / `actions` contract as tasks (`H1`, `H2`, … without renumbering). Prefer multi-line block scalars (`- |`) with headline, evidence, options, recommendation, and links.
 
-1. One-line header links to `req.md`, `sop.md`, and recent run ledgers.
-2. **Open / active items at the top**: detailed checklist entries with nested indented bullets covering current state, evidence, external links, and next steps. (Completed groups collapse by default in the dashboard.)
-3. **Completed items below**: concise single-line entries for recently resolved items; archive older run-by-run history into sibling Markdown files.
-4. Brief reverse-chronological changelog for material shifts only.
+Body layout: write ordinary Markdown (tables, concise bullets, or checkboxes only where genuinely helpful). Each `##` heading renders as its own collapsible card in the dashboard. Recommended order:
+
+1. **Header links** (1 line): `req.md`, `sop.md`, and recent `runs/*.md` ledgers.
+2. **Metrics / Current State** (`## 指标现状` / `## Metrics`): baseline vs. current vs. target tables (omit if not metric-driven).
+3. **Active Queue** (`## 待推进队列` / `## Active Queue`): prioritized (`P0 → P1 → P2`) or grouped by state. Reference HITL entries in one line (e.g., `See H2`) instead of repeating their full details.
+4. **Latest Run** (`## 最新一轮` / `## Latest Run`): brief delta of what just changed or was verified, linking full logs in `runs/`.
+5. **Completed & History** (`## 已完成` / `## 历史变更记录` / `## Changelog`): place at the bottom—headings matching completed/history keywords auto-collapse in the dashboard.
 
 ## Dashboard link when creating a task or routine
 

@@ -174,4 +174,49 @@ describe('markdown parser', () => {
       detail: 'Paragraph detail.'
     });
   });
+
+  it('parses inline <br> tags in paragraphs and tables and keeps plain < text intact', () => {
+    const nodes = parseInline('Target <100s<br>line two<br />line three');
+    expect(nodes).toEqual([
+      { type: 'text', text: 'Target <100s' },
+      { type: 'br' },
+      { type: 'text', text: 'line two' },
+      { type: 'br' },
+      { type: 'text', text: 'line three' }
+    ]);
+
+    const blocks = parseMarkdown('| Col A | Col B |\n| --- | --- |\n| a<br>b<br/>c | ok |');
+    expect(blocks).toHaveLength(1);
+    const table = blocks[0];
+    if (table.type !== 'table') throw new Error('Expected table');
+    expect(table.rows[0][0]).toEqual([
+      { type: 'text', text: 'a' },
+      { type: 'br' },
+      { type: 'text', text: 'b' },
+      { type: 'br' },
+      { type: 'text', text: 'c' }
+    ]);
+  });
+
+  it('parses recursive nested unordered and checkbox bullet lists', () => {
+    const md = [
+      '- [ ] Parent task',
+      '  - Child note',
+      '    - Grandchild note',
+      '  - [x] Child done',
+      '- Plain top item',
+      '  - Plain child'
+    ].join('\n');
+
+    const blocks = parseMarkdown(md);
+    expect(blocks).toHaveLength(1);
+    const ul = blocks[0];
+    if (ul.type !== 'ul') throw new Error('Expected ul');
+    expect(ul.items).toHaveLength(2);
+    expect(ul.items[0].checked).toBe(false);
+    expect(ul.items[0].subItems).toHaveLength(2);
+    expect(ul.items[0].subItems?.[0].subItems).toHaveLength(1);
+    expect(ul.items[0].subItems?.[1].checked).toBe(true);
+    expect(ul.items[1].subItems).toHaveLength(1);
+  });
 });

@@ -10,10 +10,19 @@ import {
 import { useState } from 'react';
 import { formatDateTime, formatTaskDate } from '../../lib/format';
 import { splitHitlEntry } from '../../lib/markdown';
-import { isRoutineItem, type ProjectItem, type WorkItem } from '../../types/dashboard';
+import { isRoutineItem, type ProjectItem, type RoutineMetricTone, type WorkItem } from '../../types/dashboard';
 import { ArchiveIconButton } from '../ArchiveButton';
+import { HitlFilterBar, type HitlCategoryFilter } from '../HumanInTheLoopCard';
 import { MarkdownView } from '../MarkdownView';
 import { ProgressBar } from '../ProgressBar';
+
+const ROUTINE_PILL_TONE: Record<RoutineMetricTone, string> = {
+  ok: 'border-emerald-200/90 bg-emerald-50/70 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200',
+  warn: 'border-amber-200/90 bg-amber-50/75 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200',
+  danger: 'border-red-200/90 bg-red-50/75 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-200',
+  info: 'border-blue-200/90 bg-blue-50/70 text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-200',
+  neutral: 'border-kumo-hairline bg-kumo-recessed text-kumo-default'
+};
 
 function InlineHitlEntry({
   item,
@@ -95,11 +104,24 @@ function TaskInlineHitl({
   decisions: string[];
   actions: string[];
 }) {
+  const [filter, setFilter] = useState<HitlCategoryFilter>('all');
   const hasDecisions = decisions.length > 0;
   const hasActions = actions.length > 0;
+  const hasBoth = hasDecisions && hasActions;
+  const effectiveFilter: HitlCategoryFilter = hasBoth ? filter : 'all';
+  const showDecisions = hasDecisions && effectiveFilter !== 'actions';
+  const showActions = hasActions && effectiveFilter !== 'decisions';
   const hasDetailedItems = [...decisions, ...actions].some(item => item.includes('\n'));
-  const useTwoColumns = hasDecisions && hasActions && !hasDetailedItems;
-  const tone = hasDecisions ? 'warning' : 'info';
+  const useTwoColumns = showDecisions && showActions && !hasDetailedItems;
+  const displayTone: 'warning' | 'info' =
+    effectiveFilter === 'actions'
+      ? 'info'
+      : effectiveFilter === 'decisions'
+        ? 'warning'
+        : hasDecisions
+          ? 'warning'
+          : 'info';
+  const useWarningTone = displayTone === 'warning';
 
   return (
     <div className="px-4 pb-3 lg:pr-4 lg:pl-11">
@@ -107,13 +129,25 @@ function TaskInlineHitl({
         role="region"
         aria-label={`Human in the Loop for ${taskTitle}`}
         data-widget="task-inline-hitl"
-        data-tone={tone}
+        data-tone={displayTone}
         className={`rounded-lg border p-3 ${
-          hasDecisions
+          useWarningTone
             ? 'border-amber-200/90 bg-amber-50/55 dark:border-amber-500/35 dark:bg-amber-950/20'
             : 'border-blue-200/90 bg-blue-50/55 dark:border-blue-500/35 dark:bg-blue-950/20'
         }`}
       >
+        {hasBoth && (
+          <div className="mb-2.5 flex items-center">
+            <HitlFilterBar
+              value={effectiveFilter}
+              decisionsCount={decisions.length}
+              actionsCount={actions.length}
+              tone={displayTone}
+              size="xs"
+              onChange={setFilter}
+            />
+          </div>
+        )}
         <div
           className={
             useTwoColumns
@@ -121,7 +155,7 @@ function TaskInlineHitl({
               : 'flex flex-col gap-2'
           }
         >
-          {hasDecisions && (
+          {showDecisions && (
             <section className="flex min-w-0 flex-col gap-2">
               <div className="flex items-center gap-1.5">
                 <span className="inline-grid h-4.5 w-4.5 shrink-0 place-items-center rounded bg-amber-500/15 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300">
@@ -142,7 +176,7 @@ function TaskInlineHitl({
             </section>
           )}
 
-          {hasActions && (
+          {showActions && (
             <section className="flex min-w-0 flex-col gap-2">
               <div className="flex items-center gap-1.5">
                 <span className="inline-grid h-4.5 w-4.5 shrink-0 place-items-center rounded bg-blue-500/15 text-blue-700 dark:bg-blue-400/20 dark:text-blue-300">
@@ -198,6 +232,9 @@ export function TaskRow({
   const pendingHitl = pendingDecisions + pendingActions;
   const isDone = !isRoutine && !task.archived && task.progress === 100;
   const isPaused = isRoutine && task.status === 'paused';
+  const routineMetrics = isRoutine ? (task.metrics ?? []) : [];
+  const hasRoutineMetrics = routineMetrics.length > 0;
+  const routineSummary = isRoutine ? (task.summary ?? null) : null;
   const isMuted = task.archived || (showProject && project.archived);
   const formattedDate = formatTaskDate(task.updatedAt, now);
   const [hitlExpanded, setHitlExpanded] = useState(defaultHitlExpanded);
@@ -289,6 +326,15 @@ export function TaskRow({
                 </button>
               )}
             </div>
+            {routineSummary && (
+              <p
+                onClick={onSelect}
+                title={routineSummary}
+                className="m-0 mt-0.5 cursor-pointer truncate text-xs text-kumo-subtle"
+              >
+                {routineSummary}
+              </p>
+            )}
             <div
               onClick={onSelect}
               className="mt-0.5 flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-kumo-subtle"
@@ -385,12 +431,12 @@ export function TaskRow({
               onClick={onSelect}
               className="hidden cursor-pointer items-center justify-end lg:flex"
               title={
-                task.checklist.total > 0
+                !hasRoutineMetrics && task.checklist.total > 0
                   ? `${openCount} open, ${task.checklist.done} done`
                   : undefined
               }
             >
-              {task.checklist.total > 0 ? (
+              {!hasRoutineMetrics && task.checklist.total > 0 ? (
                 <Badge
                   variant={openCount > 0 ? 'info' : 'success'}
                   className="px-2 py-0 font-mono text-[11px] tabular-nums"
@@ -398,7 +444,15 @@ export function TaskRow({
                   {openCount} open
                 </Badge>
               ) : (
-                <span className="text-xs font-medium text-kumo-subtle">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-kumo-subtle">
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isPaused
+                        ? 'bg-amber-500 dark:bg-amber-400'
+                        : 'bg-emerald-500 dark:bg-emerald-400'
+                    }`}
+                  />
                   {isPaused ? 'Paused' : 'Active'}
                 </span>
               )}
@@ -440,7 +494,7 @@ export function TaskRow({
         {/* Narrow progress / open-items slot */}
         {isRoutine ? (
           <div onClick={onSelect} className="flex cursor-pointer items-center gap-2 lg:hidden">
-            {task.checklist.total > 0 ? (
+            {!hasRoutineMetrics && task.checklist.total > 0 ? (
               <Badge
                 variant={openCount > 0 ? 'info' : 'success'}
                 className="px-2 py-0 font-mono text-[11px] tabular-nums"
@@ -448,7 +502,15 @@ export function TaskRow({
                 {openCount} open
               </Badge>
             ) : (
-              <span className="text-xs font-medium text-kumo-subtle">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-kumo-subtle">
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isPaused
+                      ? 'bg-amber-500 dark:bg-amber-400'
+                      : 'bg-emerald-500 dark:bg-emerald-400'
+                  }`}
+                />
                 {isPaused ? 'Paused' : 'Active'}
               </span>
             )}
@@ -462,6 +524,30 @@ export function TaskRow({
           </div>
         )}
       </div>
+
+      {hasRoutineMetrics && (
+        <div
+          onClick={onSelect}
+          data-widget="routine-row-metrics"
+          className="flex cursor-pointer flex-wrap gap-1.5 px-4 pb-2.5 lg:pr-4 lg:pl-11"
+        >
+          {routineMetrics.slice(0, 4).map((metric, idx) => {
+            const tone: RoutineMetricTone = metric.tone ?? 'neutral';
+            return (
+              <span
+                key={`${idx}-${metric.label}`}
+                className={`inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] tabular-nums ${ROUTINE_PILL_TONE[tone]}`}
+              >
+                <span className="truncate opacity-80">{metric.label}:</span>
+                <span className="font-semibold">{metric.value}</span>
+                {metric.delta && (
+                  <span className="font-mono text-[10.5px] opacity-80">{metric.delta}</span>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {pendingHitl > 0 && hitlExpanded && (
         <TaskInlineHitl
