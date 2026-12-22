@@ -66,7 +66,6 @@ export interface RoutineItem {
   status: RoutineStatus;
   schedule: string | null;
   lastRun: string | null;
-  summary?: string | null;
   metrics?: RoutineMetric[];
   progress: null;
   milestones: Milestone[];

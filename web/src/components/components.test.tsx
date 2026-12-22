@@ -608,7 +608,6 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
               status: 'active',
               schedule: 'Daily 09:00 BJT',
               lastRun: '2026-12-21T08:58:00.000Z',
-              summary: 'Queue healthy; 1 decision waiting for sign-off.',
               metrics: [
                 { label: 'AMR Lane P50', value: '104.6s', target: '<100s', delta: '-62.5%', tone: 'ok' },
                 { label: 'Pending HITL', value: '1', tone: 'warn' }
@@ -671,7 +670,6 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
         'documents'
       ]);
       expect(screen.getByText('Daily 09:00 BJT')).toBeInTheDocument();
-      expect(screen.getByText('Queue healthy; 1 decision waiting for sign-off.')).toBeInTheDocument();
       expect(screen.getByText('104.6s')).toBeInTheDocument();
       expect(screen.getByText('-62.5%')).toBeInTheDocument();
       expect(screen.getByText('Target <100s')).toBeInTheDocument();
@@ -721,7 +719,6 @@ describe('TaskDocumentsCard and TaskDetailContent', () => {
           status: 'paused',
           schedule: null,
           lastRun: null,
-          summary: null,
           metrics: [],
           progress: null,
           milestones: [],

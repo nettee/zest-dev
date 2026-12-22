@@ -60,11 +60,7 @@ function TaskDetailContentInner({
       <WarningsBanner warnings={item.warnings} />
 
       {isRoutine ? (
-        <RoutineSummaryCard
-          routine={item}
-          onOpenDocTab={handleOpenDocTab}
-          onOpenArtifact={handleOpenArtifact}
-        />
+        <RoutineSummaryCard routine={item} />
       ) : (
         <ProgressMilestonesCard
           progress={item.progress}

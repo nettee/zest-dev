@@ -101,7 +101,6 @@ export function matchesSearch(
             ? [
                 item.status,
                 item.schedule ?? '',
-                item.summary ?? '',
                 ...(item.metrics ?? []).flatMap(m => [m.label, m.value])
               ]
             : (item.milestones || []).map(m => m.name)),

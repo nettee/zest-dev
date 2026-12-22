@@ -234,7 +234,6 @@ export function TaskRow({
   const isPaused = isRoutine && task.status === 'paused';
   const routineMetrics = isRoutine ? (task.metrics ?? []) : [];
   const hasRoutineMetrics = routineMetrics.length > 0;
-  const routineSummary = isRoutine ? (task.summary ?? null) : null;
   const isMuted = task.archived || (showProject && project.archived);
   const formattedDate = formatTaskDate(task.updatedAt, now);
   const [hitlExpanded, setHitlExpanded] = useState(defaultHitlExpanded);
@@ -326,15 +325,6 @@ export function TaskRow({
                 </button>
               )}
             </div>
-            {routineSummary && (
-              <p
-                onClick={onSelect}
-                title={routineSummary}
-                className="m-0 mt-0.5 cursor-pointer truncate text-xs text-kumo-subtle"
-              >
-                {routineSummary}
-              </p>
-            )}
             <div
               onClick={onSelect}
               className="mt-0.5 flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-kumo-subtle"

@@ -644,7 +644,6 @@ describe('OverviewPage', () => {
       status: 'active' as const,
       schedule: 'Daily 09:00',
       lastRun: '2026-12-20T09:00:00.000Z',
-      summary: '1 escalation awaiting review.',
       metrics: [
         { label: 'Pending HITL', value: '1', tone: 'warn' as const },
         { label: 'Closed Today', value: '5', tone: 'ok' as const }
@@ -695,7 +694,6 @@ describe('OverviewPage', () => {
     const main = screen.getByRole('main');
     expect(within(main).getByText('Routine')).toBeInTheDocument();
     expect(within(main).getByText('Task')).toBeInTheDocument();
-    expect(screen.getByText('1 escalation awaiting review.')).toBeInTheDocument();
     expect(screen.getByText('Pending HITL:')).toBeInTheDocument();
     expect(screen.getByText('Closed Today:')).toBeInTheDocument();
     expect(screen.getByText('1 task · 1 routine')).toBeInTheDocument();
