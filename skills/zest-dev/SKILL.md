@@ -57,6 +57,7 @@ Start `progress.md` with YAML frontmatter for programmatic aggregation across ta
 
 ```yaml
 ---
+title: "Unified release workflow"
 progress: 60
 milestones:
   - name: Milestone one
@@ -71,6 +72,7 @@ human_in_the_loop:
 ---
 ```
 
+- `title`: concise, plain-text display title for the task in the dashboard (avoid Markdown syntax such as backticks or bold). Name the goal/subject directly—do **not** include document-role or process words like `进度`, `实施进度`, `状态`, `看板`, `跟进`, `方案`, `需求`, `Progress`, `Status`, `Plan`, or `Req` (e.g., use `Orbit 泳道销毁链路治理`, not `进度：...`, `... — 实施进度`, or `技术方案与移交计划`). When `title` is set in frontmatter, `progress.md` does not need a duplicate `# H1` heading in the body.
 - `progress`: integer `0`–`100` representing estimated share of total effort completed—base it on overall workload rather than milestone or checklist counts. When not estimating effort, falling back to the completed checklist item ratio is acceptable; never compute `progress` from milestone counts, since milestones are typically sparse.
 - `milestones`: ordered list of `{ name, done }` entries; keep in sync with checklist milestones (`🏁 M`).
 - `human_in_the_loop` *(optional, omit when empty)*: mapping with optional `decisions` (待拍板/待决策) and `actions` (待人工处理) lists, each entry a concise Markdown string prefixed with a sequential ID (`H1`, `H2`, …—unique across `decisions` and `actions`, without renumbering remaining items when earlier ones are resolved; quote strings containing `:`, `[...]`, or leading `*`). Whenever you ask the user for a decision, approval/authorization, login, PR review/merge, or manual action, add it to frontmatter `human_in_the_loop` at the same time and remove it once resolved. The dashboard reads `human_in_the_loop` exclusively from YAML frontmatter—never record HITL items only in a Markdown body section or table.
@@ -101,6 +103,7 @@ Do not use `progress` (0–100), `milestones` (`🏁 M`), `gates` (`🚦 G`), `P
 
 ```yaml
 ---
+title: "User feedback triage"
 status: active
 schedule: "Every 4h"
 last_run: "2026-12-21T16:58:00+08:00"
@@ -129,6 +132,7 @@ human_in_the_loop:
 
 Frontmatter fields (all optional):
 
+- `title`: concise, plain-text display title for the routine in the dashboard (avoid Markdown syntax). Name the recurring domain/scope directly without appending `状态`, `看板`, `进度`, `跟进`, `Status`, or `SOP` (the dashboard already labels it with a `Routine` badge; e.g., use `上云三期飞书群工单` rather than `...问题跟进` or `...状态看板`). When `title` is set in frontmatter, `status.md` does not need a duplicate `# H1` heading in the body.
 - `status`: `active` (default) or `paused`.
 - `schedule`: Human-readable cadence (e.g., `"Daily 09:00 BJT"`, `"Manual"`).
 - `last_run`: ISO timestamp or short label for the latest execution.

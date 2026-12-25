@@ -1158,3 +1158,122 @@ def test_archive_rewrites_relative_links_for_tasks_routines_and_projects(cli, tm
     cli.ok("unarchive", "project", "proj-a", "--root", str(ws))
     assert snapshot(ws) == initial_snap
     assert (external_repo / "README.md").read_bytes() == ext_repo_orig
+
+
+def test_dashboard_title_resolution_for_tasks_and_routines(cli, tmp_path):
+    ws = tmp_path / "title-ws"
+    proj = ws / "proj-titles"
+    _write_file(proj / "AGENTS.md", "# Title Project\n")
+
+    # Task with explicit frontmatter title (kept verbatim, beats all H1s)
+    t_explicit = proj / "tasks" / "explicit-task"
+    _write_file(t_explicit / "req.md", "# Req Title\n")
+    _write_file(t_explicit / "plan.md", "# Plan Title\n")
+    _write_file(
+        t_explicit / "progress.md",
+        '---\ntitle: "API Migration Status"\nprogress: 30\n---\n# Progress Body H1\n',
+    )
+
+    # Task without title or progress H1: req.md beats plan.md
+    t_req_fallback = proj / "tasks" / "req-fallback"
+    _write_file(t_req_fallback / "req.md", "# Orbit 泳道销毁链路治理\n")
+    _write_file(t_req_fallback / "plan.md", "# 技术方案与移交计划\n")
+    _write_file(t_req_fallback / "progress.md", "---\nprogress: 0\n---\n\n- [ ] Step 1\n")
+
+    # Task fallback H1 cleanup cases
+    t_prefix_prog = proj / "tasks" / "prefix-prog"
+    _write_file(t_prefix_prog / "progress.md", "---\nprogress: 10\n---\n# 进度：Sentry → APE\n")
+    _write_file(t_prefix_prog / "req.md", "# Fallback\n")
+    _write_file(t_prefix_prog / "plan.md", "# Fallback\n")
+
+    t_prefix_req = proj / "tasks" / "prefix-req"
+    _write_file(t_prefix_req / "progress.md", "---\nprogress: 10\n---\n")
+    _write_file(t_prefix_req / "req.md", "# 需求说明：网关分流\n")
+    _write_file(t_prefix_req / "plan.md", "# Plan\n")
+
+    t_prefix_plan = proj / "tasks" / "prefix-plan"
+    _write_file(t_prefix_plan / "progress.md", "---\nprogress: 10\n---\n")
+    _write_file(t_prefix_plan / "req.md", "No heading here.\n")
+    _write_file(t_prefix_plan / "plan.md", "# 技术方案：只读代理\n")
+
+    t_chained = proj / "tasks" / "chained-suffix"
+    _write_file(
+        t_chained / "progress.md",
+        "---\nprogress: 10\n---\n# 切读（Phase 3）— 实施进度 — 需求范围\n",
+    )
+    _write_file(t_chained / "req.md", "# Req\n")
+    _write_file(t_chained / "plan.md", "# Plan\n")
+
+    t_eng = proj / "tasks" / "eng-suffix"
+    _write_file(t_eng / "progress.md", "---\nprogress: 10\n---\n# AIMD Rollout Progress\n")
+    _write_file(t_eng / "req.md", "# Req\n")
+    _write_file(t_eng / "plan.md", "# Plan\n")
+
+    t_pure = proj / "tasks" / "pure-keyword"
+    _write_file(t_pure / "progress.md", "---\nprogress: 10\n---\n# Status\n")
+    _write_file(t_pure / "req.md", "# Req\n")
+    _write_file(t_pure / "plan.md", "# Plan\n")
+
+    # Invalid frontmatter titles warn and fall back cleanly
+    t_empty = proj / "tasks" / "invalid-empty"
+    _write_file(t_empty / "progress.md", '---\ntitle: "   "\nprogress: 10\n---\n# Fallback Empty\n')
+    _write_file(t_empty / "req.md", "# Req\n")
+    _write_file(t_empty / "plan.md", "# Plan\n")
+
+    t_num = proj / "tasks" / "invalid-num"
+    _write_file(t_num / "progress.md", "---\ntitle: 123\nprogress: 10\n---\n")
+    _write_file(t_num / "req.md", "No heading.\n")
+    _write_file(t_num / "plan.md", "No heading.\n")
+
+    # Routine with explicit frontmatter title (kept verbatim, beats all H1s)
+    r_explicit = proj / "routines" / "explicit-routine"
+    _write_file(r_explicit / "req.md", "# Req Title\n")
+    _write_file(r_explicit / "sop.md", "# SOP Title\n")
+    _write_file(
+        r_explicit / "status.md",
+        '---\ntitle: "Release Perf Status"\nstatus: active\n---\n# Status Body H1\n',
+    )
+
+    # Routine without title or status H1: req.md beats sop.md and strips parenthetical role
+    r_req_fallback = proj / "routines" / "req-fallback"
+    _write_file(r_req_fallback / "req.md", "# 告警有效性治理（infra）（需求）\n")
+    _write_file(r_req_fallback / "sop.md", "# 巡检 SOP\n")
+    _write_file(r_req_fallback / "status.md", "---\nstatus: active\n---\n\nAll good.\n")
+
+    # Routine with invalid frontmatter title
+    r_invalid = proj / "routines" / "invalid-title"
+    _write_file(r_invalid / "req.md", "# Valid Routine Req\n")
+    _write_file(r_invalid / "sop.md", "# Routine SOP\n")
+    _write_file(r_invalid / "status.md", "---\ntitle: 456\nstatus: active\n---\n")
+
+    data = json.loads(cli.ok("dashboard", str(ws), "--json"))
+    tasks = {t["slug"]: t for t in data["projects"][0]["tasks"]}
+    routines = {r["slug"]: r for r in data["projects"][0]["routines"]}
+
+    assert tasks["explicit-task"]["title"] == "API Migration Status"
+    assert tasks["explicit-task"]["warnings"] == []
+
+    assert tasks["req-fallback"]["title"] == "Orbit 泳道销毁链路治理"
+    assert tasks["req-fallback"]["warnings"] == []
+
+    assert tasks["prefix-prog"]["title"] == "Sentry → APE"
+    assert tasks["prefix-req"]["title"] == "网关分流"
+    assert tasks["prefix-plan"]["title"] == "只读代理"
+    assert tasks["chained-suffix"]["title"] == "切读（Phase 3）"
+    assert tasks["eng-suffix"]["title"] == "AIMD Rollout"
+    assert tasks["pure-keyword"]["title"] == "Status"
+
+    assert tasks["invalid-empty"]["title"] == "Fallback Empty"
+    assert 'Frontmatter "title" must be a non-empty string' in tasks["invalid-empty"]["warnings"]
+    assert tasks["invalid-num"]["title"] == "invalid-num"
+    assert 'Frontmatter "title" must be a non-empty string' in tasks["invalid-num"]["warnings"]
+
+    assert routines["explicit-routine"]["title"] == "Release Perf Status"
+    assert routines["explicit-routine"]["warnings"] == []
+
+    assert routines["req-fallback"]["title"] == "告警有效性治理（infra）"
+    assert routines["req-fallback"]["warnings"] == []
+
+    assert routines["invalid-title"]["title"] == "Valid Routine Req"
+    assert 'Frontmatter "title" must be a non-empty string' in routines["invalid-title"]["warnings"]
+
